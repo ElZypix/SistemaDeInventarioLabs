@@ -6,6 +6,7 @@ require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../model/php/InventarioModelo.php';
 require_once __DIR__ . '/../../model/php/CatalogoModelo.php';
 require_once __DIR__ . '/../../model/php/AjustesModelo.php';
+require_once __DIR__ . '/../../model/php/MobiliarioModelo.php';
 
 $accion = $_GET['accion'] ?? '';
 $inv = new InventarioModelo();
@@ -117,6 +118,8 @@ switch ($accion) {
             'componentes'  => $cat->componentes(),
             'perfiles'     => $cat->perfiles(),
             'ajustes'      => (new AjustesModelo())->todos(),
+            'mobiliario'   => ($mob = new MobiliarioModelo())->listar(),
+            'tipos_mobiliario' => $mob->tipos(),
         ]);
 
     case 'guardarEquipo':

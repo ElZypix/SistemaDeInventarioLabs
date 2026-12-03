@@ -7,6 +7,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/_bootstrap.php';
 require_once __DIR__ . '/../../model/php/InventarioModelo.php';
 require_once __DIR__ . '/../../model/php/CatalogoModelo.php';
+require_once __DIR__ . '/../../model/php/MobiliarioModelo.php';
 require_once __DIR__ . '/_reporte.php';
 
 set_exception_handler(static function (Throwable $t): void {
@@ -31,6 +32,7 @@ $estadoParam = in_array($_GET['estado'] ?? '', InventarioModelo::ESTADOS, true) 
 $conSoftware = ($_GET['software'] ?? '1') === '1';
 $conCroquis = ($_GET['croquis'] ?? '0') === '1';
 $conSpecs = ($_GET['specs'] ?? '0') === '1';
+$conMob = ($_GET['mobiliario'] ?? '0') === '1';
 $auto = ($_GET['auto'] ?? '') === '1';
 
 $labs = $inv->laboratorios();
@@ -43,6 +45,10 @@ $soNombre = array_column($cat->listar('so'), 'nombre', 'id');
 $swNombre = array_column($cat->listar('software'), 'nombre', 'id');
 $compNombre = array_column($cat->componentes(), 'nombre', 'id');
 $lugares = array_column($inv->lugares(), null, 'id');
+$mobiliario = $conMob ? (new MobiliarioModelo())->listar() : [];
+$numEquipo = $conMob ? array_column($inv->equipos(), 'numero', 'id') : [];
+const MOB_TXT = ['bueno' => 'Bueno', 'regular' => 'Regular', 'danado' => 'Dañado'];
+const MOB_FILA = ['bueno' => '', 'regular' => 'f-ambar', 'danado' => 'f-rojo'];
 
 const ESTADO_TXT = ['verde' => 'Operativa', 'ambar' => 'Detalle menor / mantenimiento', 'rojo' => 'Fuera de servicio', 'azul' => 'En revisión'];
 const ESTADO_CORTO = ['verde' => 'Operativa', 'ambar' => 'Detalle menor', 'rojo' => 'Fuera de servicio', 'azul' => 'En revisión'];
@@ -75,6 +81,7 @@ foreach ($labs as $lab) {
         'lab' => $lab, 'equipos' => $equipos, 'conteo' => $conteo,
         'total' => count($todos), 'vacios' => $totalLugares - $ubicados,
         'todos' => $todos,
+        'mob' => array_values(array_filter($mobiliario, static fn($m) => $m['laboratorio_id'] === $lab['id'])),
     ];
 }
 ?>
@@ -120,6 +127,9 @@ foreach ($labs as $lab) {
   .desde { display: block; font-weight: 400; color: #64748b; font-size: 7.5px; }
   .vacio { text-align: center; padding: 18px; border: 1px dashed #94a3b8; font-size: 11px; color: #475569; }
   .t-specs { margin-top: 5mm; }
+  .t-mob .mob-res { font-weight: 500; font-size: 8.5pt; margin-left: 4mm; text-transform: none; letter-spacing: 0; }
+  .t-mob tbody tr.f-rojo td.est { background: #dc2626; color: #fff; font-weight: 700; }
+  .t-mob tbody tr.f-ambar td.est { background: #f59e0b; color: #111827; font-weight: 700; }
   .datos th.th-titulo { background: #fff; color: #1B396A; border: 0; border-bottom: 1.5px solid #1B396A; text-align: left; font-size: 11px; padding: 0 0 3px; }
 
   /* Croquis: cabe siempre en una hoja */
@@ -264,6 +274,44 @@ foreach ($labs as $lab) {
       </tbody>
     </table>
     <?php endif; ?>
+    <?php endif; ?>
+
+    <?php if ($conMob):
+        $mobs = $s['mob'];
+        usort($mobs, static fn($a, $b) => strnatcasecmp($a['tipo'], $b['tipo']) ?: strnatcasecmp((string)$a['num_inventario'], (string)$b['num_inventario']));
+        $porTipo = [];
+        foreach ($mobs as $m) $porTipo[$m['tipo']][] = $m;
+        $resumen = [];
+        foreach ($porTipo as $t => $lista) {
+            $d = count(array_filter($lista, static fn($m) => $m['estado'] === 'danado'));
+            $resumen[] = h($t) . ': <b>' . count($lista) . '</b>' . ($d ? " ($d dañado" . ($d === 1 ? '' : 's') . ')' : '');
+        }
+    ?>
+    <table class="datos t-specs t-mob">
+      <thead><tr><th colspan="6" class="th-titulo">Mobiliario<?= $resumen ? ' <span class="mob-res">' . implode(' · ', $resumen) . '</span>' : '' ?></th></tr><tr>
+        <th style="width:14%">Tipo</th><th style="width:16%">No. de inventario</th><th style="width:14%">PC</th>
+        <th style="width:11%">Estado</th><th style="width:22%">Descripción / ubicación</th><th>Observaciones</th>
+      </tr></thead>
+      <tbody>
+      <?php if (!$mobs): ?>
+        <tr><td colspan="6">Sin mobiliario registrado en este laboratorio.</td></tr>
+      <?php endif; ?>
+      <?php foreach ($mobs as $m):
+          $pcs = array_map(static fn($id) => $numEquipo[$id] ?? '', $m['equipos']);
+          natsort($pcs);
+          $det = implode(' · ', array_filter([$m['descripcion'], $m['ubicacion']]));
+      ?>
+        <tr class="<?= MOB_FILA[$m['estado']] ?? '' ?>">
+          <td class="izq"><?= h($m['tipo']) ?></td>
+          <td class="num"><?= $m['num_inventario'] !== null ? h($m['num_inventario']) : '—' ?></td>
+          <td><?= $pcs ? h(implode(', ', $pcs)) : '—' ?></td>
+          <td class="est"><?= MOB_TXT[$m['estado']] ?? '' ?></td>
+          <td class="izq"><?= $det !== '' ? h($det) : '' ?></td>
+          <td class="izq"><?= $m['observaciones'] ? h($m['observaciones']) : '' ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
     <?php endif; ?>
 
     <?= html_firmas($firmas) ?>

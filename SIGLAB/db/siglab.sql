@@ -13,6 +13,8 @@ USE `siglab_db`;
 
 DROP TABLE IF EXISTS `ajustes`;
 DROP TABLE IF EXISTS `sesiones`;
+DROP TABLE IF EXISTS `mobiliario_equipo`;
+DROP TABLE IF EXISTS `mobiliario`;
 DROP TABLE IF EXISTS `pendientes`;
 DROP TABLE IF EXISTS `perfil_software`;
 DROP TABLE IF EXISTS `perfiles_software`;
@@ -205,6 +207,36 @@ CREATE TABLE `pendientes` (
   KEY `ix_pendientes_equipo` (`equipo_id`, `hecho`),
   CONSTRAINT `fk_pend_equipo` FOREIGN KEY (`equipo_id`) REFERENCES `equipos` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pend_usr`    FOREIGN KEY (`creado_por`) REFERENCES `usuarios` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Mobiliario y equipo de apoyo (sillas, mesas, escritorios, pizarrones, aires, proyectores...).
+-- num_inventario es el número de la etiqueta del Tec (libre; puede quedar vacío si aún no se captura).
+CREATE TABLE `mobiliario` (
+  `id`              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `laboratorio_id`  INT UNSIGNED NOT NULL,
+  `tipo`            VARCHAR(60)  NOT NULL,
+  `num_inventario`  VARCHAR(60)  NULL,
+  `descripcion`     VARCHAR(160) NULL,
+  `estado`          VARCHAR(12)  NOT NULL DEFAULT 'bueno',
+  `ubicacion`       VARCHAR(80)  NULL,
+  `observaciones`   VARCHAR(255) NULL,
+  `actualizado_en`  DATETIME NOT NULL,
+  `actualizado_por` INT UNSIGNED NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_mobiliario_num` (`num_inventario`),
+  KEY `ix_mobiliario_lab` (`laboratorio_id`, `tipo`),
+  CONSTRAINT `fk_mob_lab` FOREIGN KEY (`laboratorio_id`) REFERENCES `laboratorios` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_mob_usr` FOREIGN KEY (`actualizado_por`) REFERENCES `usuarios` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A qué PC(s) está ligado cada mueble: una silla a una PC; una mesa a las PCs que tiene encima.
+CREATE TABLE `mobiliario_equipo` (
+  `mobiliario_id` INT UNSIGNED NOT NULL,
+  `equipo_id`     INT UNSIGNED NOT NULL,
+  PRIMARY KEY (`mobiliario_id`, `equipo_id`),
+  KEY `ix_mobeq_equipo` (`equipo_id`),
+  CONSTRAINT `fk_mobeq_mob` FOREIGN KEY (`mobiliario_id`) REFERENCES `mobiliario` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_mobeq_eq`  FOREIGN KEY (`equipo_id`) REFERENCES `equipos` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import { S, ESTADOS, esAdmin, estadoDe, equiposLab, labPorId, ubicacionTxt, coin
 import { renderTodo, mostrarEsqueleto, cambiarLab, alternarSeleccion, alternarEdicion, aplicarFiltros, resaltarEquipo } from './mapa.js';
 import { abrirEquipo } from './equipo.js';
 import { combobox } from './combobox.js';
+import { alCambiarMobiliario } from './mobiliario.js';
 
 pintarIconos();
 const $ = (s) => document.querySelector(s);
@@ -25,10 +26,14 @@ async function cargar() {
   S.ajustes = d.ajustes || {};
   S.componentes = d.componentes || [];
   S.perfiles = d.perfiles || [];
+  S.mobiliario = d.mobiliario || [];
+  S.tiposMob = d.tipos_mobiliario || [];
   let guardado = null;
   try { guardado = Number(localStorage.getItem('siglab-lab')); } catch { /* */ }
   S.labId = S.labs.some((l) => l.id === guardado) ? guardado : S.labs[0]?.id;
 }
+
+alCambiarMobiliario(() => renderTodo());
 
 async function iniciar() {
   try {
@@ -56,6 +61,7 @@ const cargadores = {
   estadisticas: () => import('./estadisticas.js').then((m) => m.mostrarEstadisticas(irAEquipo)),
   matriz: () => import('./matriz.js').then((m) => m.mostrarMatriz()),
   pendientes: () => import('./pendientes.js').then((m) => m.mostrarPendientes(irAEquipo)),
+  mobiliario: () => import('./mobiliario.js').then((m) => m.mostrarMobiliario(irAEquipo)),
   catalogos: () => import('./catalogos.js').then((m) => m.mostrarCatalogos()),
   usuarios: () => import('./usuarios.js').then((m) => m.mostrarUsuarios()),
   respaldo: () => import('./respaldo.js').then((m) => m.mostrarRespaldo()),
@@ -202,6 +208,7 @@ $('#btn-reporte').addEventListener('click', () => {
       <label class="switch"><input type="checkbox" id="rp-croquis" checked><span class="pista"></span>Incluir croquis del laboratorio (mapa a color)</label>
       <label class="switch"><input type="checkbox" id="rp-sw" checked><span class="pista"></span>Incluir columna de software instalado</label>
       <label class="switch"><input type="checkbox" id="rp-specs"><span class="pista"></span>Incluir especificaciones técnicas (procesador, RAM, discos…)</label>
+      <label class="switch"><input type="checkbox" id="rp-mob" ${S.mobiliario.length ? 'checked' : ''}><span class="pista"></span>Incluir mobiliario (sillas, mesas… con su número de inventario)</label>
     </div>
     <div class="rp-grupo" data-para="inventario software">
       <div class="campo"><span class="etiqueta">Firmas al final</span>
@@ -299,6 +306,7 @@ $('#btn-reporte').addEventListener('click', () => {
         croquis: cuerpo.querySelector('#rp-croquis').checked ? '1' : '0',
         software: cuerpo.querySelector('#rp-sw').checked ? '1' : '0',
         specs: cuerpo.querySelector('#rp-specs').checked ? '1' : '0',
+        mobiliario: cuerpo.querySelector('#rp-mob').checked ? '1' : '0',
         ...firmasQuery(),
         auto: '1',
       });
