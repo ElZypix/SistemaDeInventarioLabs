@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { icono } from './iconos.js';
 import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js';
-import { S, esAdmin, ESTADOS_MOB, esTipo, nombreMob, equipoPorId, labPorId, equiposOrdenados, norm, fechaCorta, ubicacionTxt } from './estado.js';
+import { S, esAdmin, ESTADOS_MOB, esTipo, nombreMob, equipoPorId, labPorId, lugarPorId, equiposOrdenados, norm, fechaCorta, ubicacionTxt } from './estado.js';
 import { combobox, multiCombo } from './combobox.js';
 
 const cont = document.getElementById('mobiliario');
@@ -78,7 +78,8 @@ function pintar() {
       </div>
       <div class="buscador-mini">${icono('buscar', 'sm')}<input class="input" id="mb-q" placeholder="Buscar número, PC, ubicación…" value="${esc(q)}"></div>
       <span class="espacio"></span>
-      ${admin ? `<button class="btn" id="mb-captura" title="Escribe la etiqueta de la silla o mesa de cada PC, una tras otra">${icono('teclado', 'sm')} Captura por PC</button>
+      ${admin ? `<button class="btn" id="mb-generar" title="Registra una silla para cada PC y una mesa por cada 2 PCs juntas (sin etiqueta)">${icono('silla', 'sm')} Generar por PC</button>
+      <button class="btn" id="mb-captura" title="Escribe la etiqueta de la silla o mesa de cada PC, una tras otra">${icono('teclado', 'sm')} Captura por PC</button>
       <button class="btn primario" id="mb-nuevo">${icono('mas', 'sm')} Agregar</button>` : ''}
     </div>
 
@@ -104,7 +105,7 @@ function pintar() {
 
     ${!delLab.length ? `<div class="panel vacio-msg mob-vacio">
         ${icono('silla')}<p><b>Aún no hay mobiliario registrado${labFiltro === 'todos' ? '' : ' en este laboratorio'}.</b><br>
-        ${admin ? 'Usa <b>Captura por PC</b> para registrar la silla y la mesa de cada PC rápidamente, o <b>Agregar</b> para escritorios, pizarrones, aires, etc.' : 'Cuando se registre aparecerá aquí.'}</p></div>`
+        ${admin ? 'Usa <b>Generar por PC</b> para registrar de una vez la silla y la mesa de cada PC (sin etiqueta; los números se capturan después con <b>Captura por PC</b>), o <b>Agregar</b> para escritorios, pizarrones, aires, etc.' : 'Cuando se registre aparecerá aquí.'}</p></div>`
       : !visibles.length ? '<div class="panel vacio-msg">Sin resultados con esos filtros.</div>'
       : grupos.map((g) => tablaGrupo(g, admin)).join('')}`;
 }
@@ -151,6 +152,7 @@ function prepararEventos() {
     const pc = t.closest('.pd-pc'); if (pc) { const e = equipoPorId(Number(pc.dataset.eq)); if (e) irAEquipo(e); return; }
     if (t.closest('#mb-nuevo')) { editar(null); return; }
     if (t.closest('#mb-captura')) { capturaPorPC(); return; }
+    if (t.closest('#mb-generar')) { generarPorPC(); return; }
     const fila = t.closest('tr[data-id]');
     if (!fila) return;
     const m = S.mobiliario.find((x) => x.id === Number(fila.dataset.id));
@@ -425,6 +427,75 @@ function capturaPorPC() {
       const r = await api('ctrl/php/mobiliarioApi.php?accion=captura', { body: { laboratorio_id: lab, tipo, filas } });
       md.cerrar();
       labFiltro = lab; tipoFiltro = tipo;
+      aplicarRespuesta(r);
+      toast(r.mensaje);
+    } catch (err) { toast(err.message, 'error'); agitar(md.modal); }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Generar por PC: una silla para cada PC y una mesa por cada N juntas */
+/* ------------------------------------------------------------------ */
+
+function generarPorPC() {
+  let lab = labFiltro;
+  const cuerpo = el(`<div style="display:contents">
+    <p style="margin:0;color:var(--texto-2)">Se registran <b>sin etiqueta</b>; después escribes los números con <b>Captura por PC</b>
+      y se le ponen a esas mismas sillas y mesas. Las PCs que ya tengan silla o mesa no se tocan.</p>
+    <div class="campo"><span class="etiqueta">Laboratorio</span>
+      <div class="segmentado" id="gn-lab">
+        <button type="button" data-lab="todos">Ambos</button>
+        ${S.labs.map((l) => `<button type="button" data-lab="${l.id}">${esc(labCorto(l))}</button>`).join('')}
+      </div></div>
+    <label class="switch"><input type="checkbox" id="gn-sillas" checked><span class="pista"></span>Una silla para cada PC</label>
+    <label class="switch"><input type="checkbox" id="gn-mesas" checked><span class="pista"></span>Mesas compartidas por
+      <input class="input gn-por" id="gn-por" type="number" min="1" max="10" value="2"> PCs juntas de la misma fila</label>
+    <div class="gn-previa" id="gn-previa"></div>
+  </div>`);
+  const $ = (s) => cuerpo.querySelector(s);
+  const pie = el(`<div style="display:contents"><span class="espacio"></span><button class="btn" data-c>Cancelar</button>
+    <button class="btn primario" data-ok>${icono('check', 'sm')} Registrar</button></div>`);
+  const md = abrirModal({ titulo: 'Generar mobiliario por PC', cuerpo, pie, ancho: 520 });
+
+  function previa() {
+    $('#gn-lab').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.lab === String(lab)));
+    const labs = lab === 'todos' ? S.labs.map((l) => l.id) : [Number(lab)];
+    const por = Math.max(1, Math.min(10, Number($('#gn-por').value) || 2));
+    let sillas = 0; let mesas = 0;
+    labs.forEach((id) => {
+      const eqs = equiposOrdenados(id);
+      if ($('#gn-sillas').checked) sillas += eqs.filter((e) => !S.mobiliario.some((m) => esTipo(m, 'Silla') && m.equipos.includes(e.id))).length;
+      if ($('#gn-mesas').checked) {
+        const grupos = new Map();
+        eqs.forEach((e) => {
+          const l = e.lugar_id ? lugarPorId(e.lugar_id) : null;
+          if (!l) return;
+          const k = `${l.fila}-${Math.floor((l.columna - 1) / por)}`;
+          if (!grupos.has(k)) grupos.set(k, []);
+          grupos.get(k).push(e.id);
+        });
+        grupos.forEach((ids) => { if (ids.some((id) => !S.mobiliario.some((m) => esTipo(m, 'Mesa') && m.equipos.includes(id)))) mesas++; });
+      }
+    });
+    $('#gn-previa').innerHTML = sillas + mesas
+      ? `Se van a registrar <b>${sillas}</b> silla${sillas === 1 ? '' : 's'} y <b>${mesas}</b> mesa${mesas === 1 ? '' : 's'}.`
+      : 'No hay nada que registrar: esas PCs ya tienen silla y mesa.';
+    pie.querySelector('[data-ok]').disabled = !(sillas + mesas);
+  }
+  $('#gn-lab').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; lab = b.dataset.lab === 'todos' ? 'todos' : Number(b.dataset.lab); previa(); });
+  cuerpo.addEventListener('input', previa);
+  cuerpo.addEventListener('change', previa);
+  previa();
+
+  pie.querySelector('[data-c]').onclick = () => md.cerrar();
+  const ok = pie.querySelector('[data-ok]');
+  ok.onclick = () => conCarga(ok, async () => {
+    try {
+      const r = await api('ctrl/php/mobiliarioApi.php?accion=generar', { body: {
+        laboratorio_id: lab, sillas: $('#gn-sillas').checked, mesas: $('#gn-mesas').checked, por_mesa: Number($('#gn-por').value) || 2,
+      } });
+      md.cerrar();
+      labFiltro = lab; tipoFiltro = '';
       aplicarRespuesta(r);
       toast(r.mensaje);
     } catch (err) { toast(err.message, 'error'); agitar(md.modal); }

@@ -171,6 +171,26 @@ switch ($accion) {
         }
         respuesta($mob, ['mensaje' => "Listo: {$r['ligados']} PC" . ($r['ligados'] === 1 ? '' : 's') . " con $tipo" . ($r['creados'] ? " ({$r['creados']} nueva" . ($r['creados'] === 1 ? '' : 's') . ')' : '') . '.']);
 
+    case 'generar':
+        // Una silla para cada PC y una mesa por cada N PCs juntas de la misma fila (sin etiqueta).
+        $u = admin_escritura();
+        $d = entrada();
+        $labs = ($d['laboratorio_id'] ?? '') === 'todos' ? array_column($inv->laboratorios(), 'id') : [(int)($d['laboratorio_id'] ?? 0)];
+        foreach ($labs as $l) if (!$inv->laboratorio((int)$l)) error_out('Elige un laboratorio válido.');
+        $sillas = (bool)($d['sillas'] ?? true);
+        $mesas = (bool)($d['mesas'] ?? true);
+        $porMesa = max(1, min(10, (int)($d['por_mesa'] ?? 2)));
+        if (!$sillas && !$mesas) error_out('Elige sillas, mesas o las dos.');
+        $t = ['sillas' => 0, 'mesas' => 0];
+        foreach ($labs as $l) {
+            $r = $mob->generarPorPC((int)$l, $sillas, $mesas, $porMesa, (int)$u['id']);
+            $t['sillas'] += $r['sillas']; $t['mesas'] += $r['mesas'];
+        }
+        $partes = [];
+        if ($sillas) $partes[] = $t['sillas'] === 1 ? '1 silla' : "{$t['sillas']} sillas";
+        if ($mesas) $partes[] = $t['mesas'] === 1 ? '1 mesa' : "{$t['mesas']} mesas";
+        respuesta($mob, ['mensaje' => ($t['sillas'] + $t['mesas'] ? 'Se registraron ' . implode(' y ', $partes) . ' sin etiqueta.' : 'Todas las PCs ya tenían silla y mesa.')]);
+
     case 'eliminar':
         admin_escritura();
         $d = entrada();

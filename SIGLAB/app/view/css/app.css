@@ -844,3 +844,5 @@ button.mob-estado:hover { background: color-mix(in srgb, var(--st) 20%, transpar
 .pc-mob { display: inline-flex; align-items: center; color: var(--rojo); }
 .pc-mob .icono { width: 13px; height: 13px; }
 .tp-mob { color: var(--st); font-weight: 700; }
+.gn-por { display: inline-block; width: 58px; height: 30px; padding: 0 8px; margin: 0 4px; text-align: center; }
+.gn-previa { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--borde); font-size: 13.5px; }

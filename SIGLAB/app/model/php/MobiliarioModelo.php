@@ -239,12 +239,23 @@ final class MobiliarioModelo
                         }
                         $cache[$clave] = (int)$fila['id'];
                     } else {
-                        $this->db->prepare('INSERT INTO mobiliario (laboratorio_id, tipo, num_inventario, estado, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?, ?, ?)')
-                                 ->execute([$labId, $tipo, $num, 'bueno', $ahora, $usuarioId]);
-                        $id = (int)$this->db->lastInsertId();
-                        if ($id === 0) $id = (int)$this->db->query('SELECT MAX(id) FROM mobiliario')->fetchColumn();
-                        $cache[$clave] = $id;
-                        $creados++;
+                        // ¿La PC ya tiene uno de ese tipo sin etiqueta? Entonces el número es de ese mismo mueble.
+                        $sinNum = $this->db->prepare('SELECT m.id FROM mobiliario m JOIN mobiliario_equipo r ON r.mobiliario_id = m.id
+                                                      WHERE r.equipo_id = ? AND LOWER(m.tipo) = LOWER(?) AND m.num_inventario IS NULL');
+                        $sinNum->execute([$eq, $tipo]);
+                        $existente = $sinNum->fetchColumn();
+                        if ($existente) {
+                            $this->db->prepare('UPDATE mobiliario SET num_inventario = ?, actualizado_en = ?, actualizado_por = ? WHERE id = ?')
+                                     ->execute([$num, $ahora, $usuarioId, (int)$existente]);
+                            $cache[$clave] = (int)$existente;
+                        } else {
+                            $this->db->prepare('INSERT INTO mobiliario (laboratorio_id, tipo, num_inventario, estado, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?, ?, ?)')
+                                     ->execute([$labId, $tipo, $num, 'bueno', $ahora, $usuarioId]);
+                            $id = (int)$this->db->lastInsertId();
+                            if ($id === 0) $id = (int)$this->db->query('SELECT MAX(id) FROM mobiliario')->fetchColumn();
+                            $cache[$clave] = $id;
+                            $creados++;
+                        }
                     }
                 }
                 $mid = $cache[$clave];
@@ -265,5 +276,65 @@ final class MobiliarioModelo
             throw $e;
         }
         return ['creados' => $creados, 'ligados' => $ligados];
+    }
+
+    /**
+     * Registra (sin etiqueta) una silla para cada PC que no tenga, y una mesa por cada $porMesa lugares
+     * seguidos de la misma fila (lugares 1-2, 3-4…) cuyas PCs aún no tengan mesa.
+     * @return array{sillas:int, mesas:int}
+     */
+    public function generarPorPC(int $labId, bool $sillas, bool $mesas, int $porMesa, int $usuarioId): array
+    {
+        $ahora = date('Y-m-d H:i:s');
+        $st = $this->db->prepare('SELECT e.id, l.fila, l.columna FROM equipos e LEFT JOIN lugares l ON l.id = e.lugar_id
+                                  WHERE e.laboratorio_id = ? ORDER BY l.fila, l.columna, e.numero');
+        $st->execute([$labId]);
+        $equipos = $st->fetchAll();
+        $tiene = function (int $eq, string $tipo): bool {
+            $q = $this->db->prepare('SELECT COUNT(*) FROM mobiliario m JOIN mobiliario_equipo r ON r.mobiliario_id = m.id WHERE r.equipo_id = ? AND LOWER(m.tipo) = LOWER(?)');
+            $q->execute([$eq, $tipo]);
+            return (int)$q->fetchColumn() > 0;
+        };
+        $nuevo = function (string $tipo, ?string $ubic, array $eqs) use ($labId, $ahora, $usuarioId): void {
+            $this->db->prepare('INSERT INTO mobiliario (laboratorio_id, tipo, num_inventario, estado, ubicacion, actualizado_en, actualizado_por) VALUES (?, ?, NULL, ?, ?, ?, ?)')
+                     ->execute([$labId, $tipo, 'bueno', $ubic, $ahora, $usuarioId]);
+            $id = (int)$this->db->lastInsertId();
+            if ($id === 0) $id = (int)$this->db->query('SELECT MAX(id) FROM mobiliario')->fetchColumn();
+            foreach ($eqs as $eq) {
+                $this->db->prepare('INSERT INTO mobiliario_equipo (mobiliario_id, equipo_id) VALUES (?, ?)')->execute([$id, $eq]);
+            }
+        };
+
+        $n = ['sillas' => 0, 'mesas' => 0];
+        $this->db->beginTransaction();
+        try {
+            if ($sillas) {
+                foreach ($equipos as $e) {
+                    if ($tiene((int)$e['id'], 'Silla')) continue;
+                    $nuevo('Silla', null, [(int)$e['id']]);
+                    $n['sillas']++;
+                }
+            }
+            if ($mesas) {
+                $grupos = [];
+                foreach ($equipos as $e) {
+                    if ($e['fila'] === null) continue;   // sin ubicar en el mapa: no se sabe con quién comparte
+                    $k = $e['fila'] . '-' . intdiv((int)$e['columna'] - 1, max(1, $porMesa));
+                    $grupos[$k]['fila'] = (int)$e['fila'];
+                    $grupos[$k]['eqs'][] = (int)$e['id'];
+                }
+                foreach ($grupos as $g) {
+                    $libres = array_values(array_filter($g['eqs'], fn($eq) => !$tiene($eq, 'Mesa')));
+                    if (!$libres) continue;
+                    $nuevo('Mesa', 'Fila ' . $g['fila'], $libres);
+                    $n['mesas']++;
+                }
+            }
+            $this->db->commit();
+        } catch (Throwable $ex) {
+            $this->db->rollBack();
+            throw $ex;
+        }
+        return $n;
     }
 }
