@@ -6,12 +6,13 @@ import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js
 import {
   S, ESTADOS, PERIFERICOS, PER_ESTADOS, FAMILIAS, esAdmin, estadoAuto,
   soPorId, labPorId, lugarPorId, equipoPorId, equiposLab, lugaresLab, actualizarEquipos, ubicacionTxt, norm,
-  fechaCorta, equiposOrdenados, resumenSpecs,
+  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo,
 } from './estado.js';
 import { editorSpecs } from './specs.js';
 import { animarPeriferico } from './animaciones.js';
 import { selectorSO, selectorSoftware, botonPerfiles, agregarSoftware } from './selectores.js';
-import { multiCombo } from './combobox.js';
+import { multiCombo, combobox } from './combobox.js';
+import { menuEstado, aplicarRespuesta } from './mobiliario.js';
 import { renderTodo, conFlip, renderMapa, renderStats, renderFiltros, renderResumenLateral, destellar, renderProgreso, usarComoModelo, renderLoteBarra } from './mapa.js';
 
 /* ------------------------------------------------------------------ */
@@ -145,6 +146,7 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
     <div class="plegables">
       ${plegable('datos', 'Datos del equipo', 'editar', datosHtml, nuevo)}
       ${plegable('specs', 'Especificaciones', 'cpu', '<div id="eq-specs"></div>')}
+      ${nuevo ? '' : plegable('mob', 'Mobiliario', 'silla', '<div class="mob-ficha" id="eq-mob"></div>')}
       ${nuevo ? '' : plegable('pend', 'Pendientes', 'tareas', pendHtml)}
       ${plegable('notas', 'Notas', 'catalogo', notasHtml)}
     </div>
@@ -274,6 +276,74 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
   specsEd = editorSpecs({ equipo: d, admin, alCambiar: () => { resumir(); } });
   $('#eq-specs').append(specsEd.el);
   resumir();
+
+  /* Mobiliario: silla y mesa de esta PC (se guarda al momento) */
+  if (!nuevo) pintarMobiliario();
+  function pintarMobiliario() {
+    const caja = $('#eq-mob');
+    if (!caja) return;
+    const silla = mobDeEquipo(equipo.id, 'Silla');
+    const mesa = mobDeEquipo(equipo.id, 'Mesa');
+    const res = cuerpo.querySelector('[data-pleg="mob"] .pleg-res');
+    if (res) {
+      const t = [silla && `Silla ${silla.num_inventario || 's/e'}`, mesa && `Mesa ${mesa.num_inventario || 's/e'}`].filter(Boolean).join(' · ');
+      res.textContent = t || 'Sin registrar';
+      res.classList.toggle('alerta', [silla, mesa].some((x) => x?.estado === 'danado'));
+    }
+    caja.innerHTML = '';
+    [['Silla', silla], ['Mesa', mesa]].forEach(([tipo, actual]) => {
+      const fila = el(`<div class="mob-ficha-fila"><span class="etiqueta">${icono(tipo === 'Silla' ? 'silla' : 'mesa', 'sm')} ${tipo}</span><div data-cb></div><div data-est></div></div>`);
+      const otrasPCs = (m) => m.equipos.filter((id) => id !== equipo.id).map((id) => equipoPorId(id)?.numero).filter(Boolean);
+      const cb = combobox({
+        placeholder: tipo === 'Silla' ? 'Sin silla registrada' : 'Sin mesa registrada',
+        valor: actual ? actual.id : '',
+        deshabilitado: !admin,
+        opciones: () => [
+          ...(actual ? [{ valor: '__quitar', texto: `Quitar ${tipo.toLowerCase()} de esta PC`, tenue: true }] : []),
+          ...S.mobiliario.filter((m) => esTipo(m, tipo) && m.laboratorio_id === equipo.laboratorio_id)
+            .sort((a, b) => (a.num_inventario || '').localeCompare(b.num_inventario || '', 'es', { numeric: true }))
+            .map((m) => {
+              const otras = otrasPCs(m);
+              return { valor: m.id, texto: m.num_inventario || `(sin etiqueta) #${m.id}`,
+                sub: m.id === actual?.id ? 'esta PC' : otras.length ? `en ${otras.join(', ')}` : 'libre',
+                grupo: !m.equipos.length ? 'Libres' : m.id === actual?.id ? 'Actual' : 'En otra PC' };
+            }),
+        ],
+        otro: admin ? { texto: `Nueva ${tipo.toLowerCase()}…`, placeholder: 'Número de la etiqueta (opcional)', alAgregar: async (num) => {
+          const r = await api('ctrl/php/mobiliarioApi.php?accion=crearYAsignar', { body: { equipo_id: equipo.id, tipo, num_inventario: num } });
+          aplicarRespuesta(r); toast(r.mensaje); pintarMobiliario();
+          return null;
+        } } : null,
+        alElegir: async (v) => {
+          if (v === (actual?.id ?? '')) return;
+          const elegido = v === '__quitar' ? null : S.mobiliario.find((m) => m.id === v);
+          const otras = elegido ? otrasPCs(elegido) : [];
+          try {
+            const r = await api('ctrl/php/mobiliarioApi.php?accion=asignar', { body: {
+              equipo_id: equipo.id, tipo, mobiliario_id: elegido ? elegido.id : null, intercambiar: true,
+            } });
+            aplicarRespuesta(r);
+            if (!elegido) toast(`Se quitó la ${tipo.toLowerCase()} de ${equipo.numero}.`);
+            else if (tipo === 'Silla' && otras.length) toast(actual ? `Intercambiadas: ${otras[0]} ahora tiene la silla ${actual.num_inventario || 'sin etiqueta'}.` : `La silla se movió de ${otras[0]} a ${equipo.numero}.`, 'info', { duracion: 4200 });
+            else toast(`${tipo} ${elegido.num_inventario || ''} en ${equipo.numero}.`);
+          } catch (err) { toast(err.message, 'error'); }
+          pintarMobiliario();
+        },
+      });
+      fila.querySelector('[data-cb]').append(cb.el);
+      if (actual) {
+        const st = ESTADOS_MOB[actual.estado] || ESTADOS_MOB.bueno;
+        const b = el(`<button type="button" class="mob-estado st-${st.color}" ${admin ? '' : 'disabled'} title="${admin ? 'Clic para cambiar el estado' : ''}"><i class="punto st-${st.color}"></i>${st.nombre}</button>`);
+        if (admin) b.addEventListener('click', () => menuEstado(b, actual, (r) => { aplicarRespuesta(r); pintarMobiliario(); }));
+        fila.querySelector('[data-est]').append(b);
+      }
+      caja.append(fila);
+      if (tipo === 'Mesa' && actual) {
+        const comp = otrasPCs(actual);
+        if (comp.length) caja.append(el(`<div class="mob-ficha-fila"><span></span><span class="mob-ficha-nota">Comparte la mesa con ${esc(comp.join(', '))}</span></div>`));
+      }
+    });
+  }
 
   /* Sistema operativo en cascada y software con búsqueda */
   const selSO = selectorSO({ ids: d.so, admin, alCambiar: alCapturar });

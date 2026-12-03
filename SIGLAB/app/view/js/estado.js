@@ -26,15 +26,30 @@ export const S = {
   software: [],
   componentes: [],
   perfiles: [],
+  mobiliario: [],
+  tiposMob: [],
   labId: null,
   modelo: null, // equipo modelo para "copiar configuración"
-  filtros: { estados: new Set(), soSel: '', software: new Set(), perif: '', texto: '' },
+  filtros: { estados: new Set(), soSel: '', software: new Set(), perif: '', mob: '', texto: '' },
   seleccion: new Set(),
   modoSeleccion: false,
   modoEdicion: false,
 };
 
 export const esAdmin = () => S.usuario.rol === 'admin';
+
+/* ---------- Mobiliario ---------- */
+export const ESTADOS_MOB = {
+  bueno: { nombre: 'Bueno', color: 'verde' },
+  regular: { nombre: 'Regular', color: 'ambar' },
+  danado: { nombre: 'Dañado', color: 'rojo' },
+};
+const minus = (t) => (t || '').toLocaleLowerCase('es');
+export const esTipo = (m, tipo) => minus(m.tipo) === minus(tipo);
+/** Mueble de cierto tipo ligado a la PC (silla, mesa…), o null. */
+export const mobDeEquipo = (eqId, tipo) => S.mobiliario.find((m) => esTipo(m, tipo) && m.equipos.includes(eqId)) || null;
+/** "Silla S-014" / "Silla (sin etiqueta)" */
+export const nombreMob = (m) => `${m.tipo} ${m.num_inventario || '(sin etiqueta)'}`;
 
 /** Misma regla que el servidor (InventarioModelo::estadoAuto). */
 export function estadoAuto(e) {
@@ -123,13 +138,15 @@ export function pasaFiltros(e) {
   if (f.perif === 'faltante' && !PERIFERICOS.some((p) => e[p.clave] === 'faltante')) return false;
   if (f.perif === 'danado' && !PERIFERICOS.some((p) => e[p.clave] === 'danado')) return false;
   if (f.perif === 'completo' && PERIFERICOS.some((p) => e[p.clave] !== 'presente')) return false;
+  if (f.mob === 'sin-silla' && mobDeEquipo(e.id, 'Silla')) return false;
+  if (f.mob === 'danado' && !S.mobiliario.some((m) => m.estado === 'danado' && m.equipos.includes(e.id))) return false;
   if (f.texto && !coincideTexto(e, f.texto)) return false;
   return true;
 }
 
 export const hayFiltros = () => {
   const f = S.filtros;
-  return f.estados.size || f.soSel || f.software.size || f.perif || f.texto;
+  return f.estados.size || f.soSel || f.software.size || f.perif || f.mob || f.texto;
 };
 
 export { norm };

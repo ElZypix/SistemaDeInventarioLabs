@@ -8,6 +8,7 @@ import {
   S, ESTADOS, PERIFERICOS, PER_ESTADOS, FAMILIAS, esAdmin, estadoDe,
   soPorId, swPorId, compPorId, textoDisco, lugarPorId, equipoPorId, equiposLab, lugaresLab, labPorId, ubicacionTxt, pasaFiltros, hayFiltros,
   diasDesde, haceTxt, fechaCorta,
+  ESTADOS_MOB, mobDeEquipo, nombreMob,
 } from './estado.js';
 import { abrirEquipo, abrirLote, abrirCopiar } from './equipo.js';
 import { contar, ondaColor, pulso, confeti } from './animaciones.js';
@@ -214,6 +215,14 @@ export function renderFiltros() {
           .map(([k, t]) => `<button data-perif="${k}" class="${S.filtros.perif === k ? 'sel' : ''}">${t}</button>`).join('')}
       </div>
     </div>
+    ${S.mobiliario.some((m) => m.laboratorio_id === S.labId) ? `<span class="filtro-sep"></span>
+    <div class="filtro-grupo">
+      <span class="etiqueta">${icono('silla', 'sm')} Mobiliario</span>
+      <div class="segmentado" id="seg-mob">
+        ${[['', 'Todos'], ['sin-silla', 'Sin silla'], ['danado', 'Dañado']]
+          .map(([k, t]) => `<button data-mob="${k}" class="${S.filtros.mob === k ? 'sel' : ''}">${t}</button>`).join('')}
+      </div>
+    </div>` : ''}
     <div class="filtros-fin">
       <span class="mostrando" id="mostrando"></span>
       <button class="btn sm fantasma" id="btn-limpiar" ${hayFiltros() ? '' : 'hidden'}>${icono('x', 'sm')} Limpiar</button>
@@ -237,6 +246,11 @@ export function renderFiltros() {
   cont.querySelectorAll('[data-perif]').forEach((b) => b.addEventListener('click', () => {
     S.filtros.perif = b.dataset.perif;
     cont.querySelectorAll('[data-perif]').forEach((x) => x.classList.toggle('sel', x === b));
+    aplicarFiltros();
+  }));
+  cont.querySelectorAll('[data-mob]').forEach((b) => b.addEventListener('click', () => {
+    S.filtros.mob = b.dataset.mob;
+    cont.querySelectorAll('[data-mob]').forEach((x) => x.classList.toggle('sel', x === b));
     aplicarFiltros();
   }));
   cont.querySelector('#btn-limpiar').addEventListener('click', limpiarFiltros);
@@ -292,7 +306,7 @@ document.addEventListener('click', () => {
 
 export function limpiarFiltros() {
   S.filtros.estados.clear(); S.filtros.soSel = ''; S.filtros.software.clear();
-  S.filtros.perif = ''; S.filtros.texto = '';
+  S.filtros.perif = ''; S.filtros.mob = ''; S.filtros.texto = '';
   const b = $('#buscar'); if (b) b.value = '';
   renderStats();
   renderFiltros();
@@ -323,6 +337,12 @@ export function aplicarFiltros() {
 }
 
 /* ---------- Tarjeta de PC ---------- */
+/** Aviso en la tarjeta si su silla o mesa está dañada. */
+function mobMalo(e) {
+  const malos = S.mobiliario.filter((m) => m.estado === 'danado' && m.equipos.includes(e.id));
+  return malos.length ? `<span class="pc-mob" title="${esc(malos.map((m) => `${nombreMob(m)} dañada`).join(' · '))}">${icono('silla')}</span>` : '';
+}
+
 function tarjetaPC(e) {
   const st = estadoDe(e);
   const so = e.so.map(soPorId).filter(Boolean);
@@ -344,6 +364,7 @@ function tarjetaPC(e) {
         <span class="pc-num">${esc(e.numero)}</span>
         ${e.tipo === 'mac' ? '<span class="pc-tipo">MAC</span>' : ''}
         ${e.estado_manual ? `<span class="pc-lock" title="Estado fijado manualmente">${icono('candado')}</span>` : ''}
+        ${mobMalo(e)}
         ${e.pendientes ? `<span class="pc-pend" title="${e.pendientes} pendiente${e.pendientes === 1 ? '' : 's'}">${icono('tareas')}${e.pendientes}</span>` : ''}
         ${S.modelo === e.id ? '<span class="pc-modelo" title="Equipo modelo para copiar">MODELO</span>' : ''}
         <i class="punto st-${st}"></i>
@@ -653,6 +674,7 @@ function mostrarTip(pcEl) {
       ${e.observaciones ? `<dt>Notas</dt><dd>${esc(e.observaciones)}</dd>` : ''}
       ${e.estado_desde ? `<dt>Desde</dt><dd>${esc(fechaCorta(e.estado_desde))} (${haceTxt(e.estado_desde)})</dd>` : ''}
       ${e.pendientes ? `<dt>Pendientes</dt><dd>${e.pendientes} sin completar</dd>` : ''}
+      ${mobTip(e)}
     </dl>
     ${specsTip(e)}
     ${e.estado_manual && e.motivo_manual ? `<div class="tp-motivo">${icono('candado', 'sm')} ${esc(e.motivo_manual)}</div>` : ''}`;
@@ -678,6 +700,15 @@ function specsTip(e) {
   ].filter(([, v]) => v);
   if (!filas.length) return '';
   return `<dl class="tp-specs">${filas.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+}
+/** Silla y mesa en el tooltip (solo si están registradas). */
+function mobTip(e) {
+  return ['Silla', 'Mesa'].map((t) => {
+    const m = mobDeEquipo(e.id, t);
+    if (!m) return '';
+    const st = ESTADOS_MOB[m.estado] || ESTADOS_MOB.bueno;
+    return `<dt>${t}</dt><dd>${esc(m.num_inventario || 'Sin etiqueta')} · <span class="tp-mob st-${st.color}">${st.nombre}</span></dd>`;
+  }).join('');
 }
 export function ocultarTip() { clearTimeout(tipTimer); tip.hidden = true; }
 

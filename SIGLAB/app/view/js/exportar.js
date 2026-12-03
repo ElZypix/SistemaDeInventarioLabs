@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { toast } from './ui.js';
 import {
-  S, ESTADOS, PERIFERICOS, PER_ESTADOS, soPorId, swPorId, lugarPorId, equiposOrdenados, fechaCorta, compPorId, textoDisco,
+  S, ESTADOS, PERIFERICOS, PER_ESTADOS, soPorId, swPorId, lugarPorId, equiposOrdenados, fechaCorta, compPorId, textoDisco, mobDeEquipo,
 } from './estado.js';
 
 /* ------------------------------------------------------------------ */
@@ -155,8 +155,8 @@ function hojaInventario(lab, hoy) {
     nombre: `Inventario ${lab.clave}`,
     titulo: `Inventario de equipo de cómputo — ${lab.nombre} (${hoy})`,
     encabezados: ['Equipo', 'Fila', 'Lugar', 'Tipo', ...PERIFERICOS.map((p) => p.nombre), 'Sistema operativo', 'Estado', 'Motivo (manual)', 'En este estado desde', 'Software instalado', 'Pendientes abiertos', 'Observaciones',
-      'Modelo', 'No. de serie', 'Procesador', 'RAM (GB)', 'Gráfica', 'Motherboard', 'Almacenamiento'],
-    anchos: [10, 6, 6, 6, 11, 11, 11, 13, 24, 18, 26, 14, 50, 11, 40, 22, 16, 24, 9, 20, 22, 26],
+      'Modelo', 'No. de serie', 'Procesador', 'RAM (GB)', 'Gráfica', 'Motherboard', 'Almacenamiento', 'Silla (No. inv.)', 'Mesa (No. inv.)'],
+    anchos: [10, 6, 6, 6, 11, 11, 11, 13, 24, 18, 26, 14, 50, 11, 40, 22, 16, 24, 9, 20, 22, 26, 16, 16],
     filas: eqs.map((e) => {
       const l = e.lugar_id ? lugarPorId(e.lugar_id) : null;
       return [
@@ -172,6 +172,7 @@ function hojaInventario(lab, hoy) {
         compPorId(e.modelo_id)?.nombre || '', e.num_serie || '', compPorId(e.procesador_id)?.nombre || '',
         e.ram_gb ? { v: e.ram_gb, s: 6 } : '', compPorId(e.grafica_id)?.nombre || '', compPorId(e.motherboard_id)?.nombre || '',
         (e.discos || []).map(textoDisco).join(' + '),
+        ...['Silla', 'Mesa'].map((t) => { const m = mobDeEquipo(e.id, t); return m ? `${m.num_inventario || 'Sin etiqueta'}${m.estado !== 'bueno' ? ` (${m.estado === 'danado' ? 'dañada' : 'regular'})` : ''}` : ''; }),
       ];
     }),
   };
@@ -213,6 +214,20 @@ export async function exportarExcel(boton) {
     const hojas = [
       ...S.labs.map((l) => hojaInventario(l, hoy)),
       ...S.labs.map((l) => hojaSoftware(l, hoy)),
+      {
+        nombre: 'Mobiliario',
+        titulo: `Mobiliario de los laboratorios (${hoy})`,
+        encabezados: ['Laboratorio', 'Tipo', 'No. de inventario', 'PC', 'Estado', 'Descripción', 'Ubicación', 'Observaciones'],
+        anchos: [24, 18, 20, 18, 11, 28, 18, 36],
+        filas: [...S.mobiliario]
+          .sort((a, b) => a.laboratorio_id - b.laboratorio_id || a.tipo.localeCompare(b.tipo, 'es') || (a.num_inventario || '').localeCompare(b.num_inventario || '', 'es', { numeric: true }))
+          .map((m) => [
+            corto(S.labs.find((l) => l.id === m.laboratorio_id) || { nombre: '' }), m.tipo, m.num_inventario || '',
+            m.equipos.map((id) => S.equipos.find((e) => e.id === id)?.numero).filter(Boolean).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })).join(', '),
+            { v: { bueno: 'Bueno', regular: 'Regular', danado: 'Dañado' }[m.estado] || m.estado, s: m.estado === 'bueno' ? 3 : m.estado === 'danado' ? 4 : 2 },
+            m.descripcion || '', m.ubicacion || '', m.observaciones || '',
+          ]),
+      },
       {
         nombre: 'Pendientes',
         titulo: `Pendientes por equipo (${hoy})`,

@@ -14,11 +14,11 @@ final class RespaldoModelo
     /** Tablas en orden de dependencias (primero las que no dependen de otras). Las sesiones no se respaldan. */
     public const TABLAS = [
         'usuarios', 'intentos_login', 'laboratorios', 'lugares', 'componentes', 'sistemas_operativos', 'software',
-        'equipos', 'equipo_so', 'equipo_software', 'perfiles_software', 'perfil_software', 'pendientes', 'ajustes',
+        'equipos', 'equipo_so', 'equipo_software', 'perfiles_software', 'perfil_software', 'pendientes', 'mobiliario', 'mobiliario_equipo', 'ajustes',
     ];
     /** Tablas con id autoincremental (para reajustar las secuencias de PostgreSQL al restaurar). */
     private const CON_ID = ['usuarios', 'intentos_login', 'laboratorios', 'lugares', 'componentes', 'sistemas_operativos',
-        'software', 'equipos', 'perfiles_software', 'pendientes'];
+        'software', 'equipos', 'perfiles_software', 'pendientes', 'mobiliario'];
 
     private PDO $db;
     private string $driver;
