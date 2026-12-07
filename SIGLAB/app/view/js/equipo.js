@@ -136,7 +136,7 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
   // ¿Está prestada (completa o alguna parte)?
   const prest = nuevo ? null : prestamoDeEquipo(equipo.id);
   const avisoPrestamo = prest ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
-    <span><b>${esc(prest.arts.map((a) => PARTES_TXT[a.parte] || a.descripcion).join(', '))}</b> prestado a <b>${esc(prest.p.solicitante)}</b>
+    <span>Prestado a <b>${esc(prest.p.solicitante)}</b>: ${esc(prest.arts.map((a) => PARTES_TXT[a.parte] || a.descripcion).join(', '))}
     · ${vencido(prest.p) ? 'venció' : 'regresa'} ${esc(fechaCorta(prest.p.devolucion_esperada))}, ${esc(prest.p.devolucion_esperada.slice(11, 16))}</span></div>` : '';
   const cuerpo = el(`<div class="ficha">
     ${avisoPrestamo}

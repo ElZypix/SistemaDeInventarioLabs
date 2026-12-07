@@ -67,7 +67,8 @@ export function combobox(opc) {
 
   const textoDe = (v) => opc.opciones().find((o) => o.valor === v)?.texto ?? '';
   // Un valor vacío deja ver el placeholder (no "Sin especificar" ni "Sin sistema")
-  const mostrarValor = () => { input.value = valor === '' || valor == null ? '' : textoDe(valor); };
+  const textoActual = () => (valor === '' || valor == null ? '' : textoDe(valor));
+  const mostrarValor = () => { input.value = textoActual(); };
   mostrarValor();
   if (opc.deshabilitado) { input.disabled = true; raiz.classList.add('deshabilitado'); }
 
@@ -126,6 +127,8 @@ export function combobox(opc) {
 
   // La lista se abre al hacer clic o escribir, no con el foco automático del modal
   input.addEventListener('focus', () => input.select());
+  // Al hacer clic se selecciona el texto mostrado para que lo que escribas lo reemplace (no se pegue al final).
+  input.addEventListener('mouseup', (e) => { if (input.value && input.value === textoActual()) { e.preventDefault(); input.select(); } });
   input.addEventListener('click', () => { if (!ls.abierta()) { input.select(); abrir(); } });
   input.addEventListener('input', () => abrir(input.value));
   input.addEventListener('keydown', (e) => {

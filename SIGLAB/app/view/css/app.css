@@ -888,3 +888,6 @@ button.mob-estado:hover { background: color-mix(in srgb, var(--st) 20%, transpar
   background: color-mix(in srgb, var(--azul) 9%, transparent); border: 1px solid color-mix(in srgb, var(--azul) 30%, transparent); }
 .aviso-prest.vencido { background: color-mix(in srgb, var(--rojo) 9%, transparent); border-color: color-mix(in srgb, var(--rojo) 35%, transparent); }
 @media (max-width: 640px) { .pr-card { grid-template-columns: 1fr; } .pr-tiempo { align-items: flex-start; text-align: left; } }
+.pc-ind { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.pc-pie > span:not(.pc-ind) { min-width: 0; }
+.pc-top .punto { flex: none; }

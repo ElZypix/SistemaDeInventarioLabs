@@ -373,15 +373,13 @@ function tarjetaPC(e) {
         <span class="pc-num">${esc(e.numero)}</span>
         ${e.tipo === 'mac' ? '<span class="pc-tipo">MAC</span>' : ''}
         ${e.estado_manual ? `<span class="pc-lock" title="Estado fijado manualmente">${icono('candado')}</span>` : ''}
-        ${prestTarjeta(e)}
-        ${mobMalo(e)}
         ${e.pendientes ? `<span class="pc-pend" title="${e.pendientes} pendiente${e.pendientes === 1 ? '' : 's'}">${icono('tareas')}${e.pendientes}</span>` : ''}
         ${S.modelo === e.id ? '<span class="pc-modelo" title="Equipo modelo para copiar">MODELO</span>' : ''}
         <i class="punto st-${st}"></i>
       </div>
       <div class="pc-so">${soHtml}</div>
       <div class="pc-perif">${perif}</div>
-      <div class="pc-pie">${pie}</div>
+      <div class="pc-pie">${pie}${(() => { const ind = prestTarjeta(e) + mobMalo(e); return ind ? `<span class="pc-ind">${ind}</span>` : ''; })()}</div>
       <span class="marca-sel">${icono('check')}</span>
     </article>`;
 }

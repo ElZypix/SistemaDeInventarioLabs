@@ -41,7 +41,8 @@ function fechaTxt(d) {
 function relativo(d) {
   const min = Math.round((d - new Date()) / 60000);
   const abs = Math.abs(min);
-  const t = abs < 60 ? `${abs} min` : abs < 48 * 60 ? `${Math.round(abs / 60)} h` : `${Math.round(abs / 1440)} días`;
+  const dias = Math.round(abs / 1440);
+  const t = abs < 60 ? `${abs} min` : abs < 22 * 60 ? `${Math.round(abs / 60)} h` : `${dias} día${dias === 1 ? '' : 's'}`;
   return min >= 0 ? `en ${t}` : `hace ${t}`;
 }
 const aInput = (d) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}T${dos(d.getHours())}:${dos(d.getMinutes())}`;
@@ -316,7 +317,7 @@ export function nuevo(preseleccion = null) {
       } else sel.push({ mobiliario_id: Number(v.slice(1)) });
       cbAgregar.set('');
       pintarSel();
-      requestAnimationFrame(() => cbAgregar.foco());
+      requestAnimationFrame(() => cbAgregar.foco(true));
     },
   });
   $('#pr-agregar').append(cbAgregar.el);

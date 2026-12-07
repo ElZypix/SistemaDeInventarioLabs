@@ -37,6 +37,10 @@ $esAdmin = $u['rol'] === 'admin';
   <script>try { localStorage.setItem('siglab-tema', '<?= $u['tema'] === 'dark' ? 'dark' : 'light' ?>'); } catch (e) {}</script>
   <link rel="stylesheet" href="view/css/base.css?v=<?= $v ?>">
   <link rel="stylesheet" href="view/css/app.css?v=<?= $v ?>">
+  <?php // Mapa de módulos: cada archivo JS lleva la versión, así el navegador no usa copias viejas tras una actualización.
+    $mods = [];
+    foreach (glob(__DIR__ . '/view/js/*.js') as $f) { $n = basename($f); $mods["./view/js/$n"] = "./view/js/$n?v=$v"; } ?>
+  <script type="importmap"><?= json_encode(['imports' => $mods], JSON_UNESCAPED_SLASHES) ?></script>
   <script id="sesion" type="application/json"><?= json_encode($publico, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 </head>
 <body class="<?= $esAdmin ? 'es-admin' : 'es-visor' ?>">

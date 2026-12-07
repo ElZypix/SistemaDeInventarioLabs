@@ -191,7 +191,7 @@ export function menuEstado(boton, m, alListo) {
     try {
       const res = await api('ctrl/php/mobiliarioApi.php?accion=estado', { body: { id: m.id, estado: b.dataset.v } });
       alListo(res);
-      toast(`${nombreMob(m)}: ${ESTADOS_MOB[b.dataset.v].nombre.toLowerCase()}.`);
+      toast(`${nombreMob(m)} → ${ESTADOS_MOB[b.dataset.v].nombre}.`);
     } catch (err) { toast(err.message, 'error'); }
   });
 }
