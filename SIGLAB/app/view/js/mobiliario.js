@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { icono } from './iconos.js';
 import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js';
-import { S, esAdmin, ESTADOS_MOB, esTipo, nombreMob, equipoPorId, labPorId, lugarPorId, equiposOrdenados, norm, fechaCorta, ubicacionTxt } from './estado.js';
+import { S, esAdmin, ESTADOS_MOB, esTipo, nombreMob, equipoPorId, labPorId, lugarPorId, equiposOrdenados, norm, fechaCorta, ubicacionTxt, prestamoDeMob, vencido } from './estado.js';
 import { combobox, multiCombo } from './combobox.js';
 
 const cont = document.getElementById('mobiliario');
@@ -129,7 +129,7 @@ function tablaGrupo(g, admin) {
         const st = ESTADOS_MOB[m.estado] || ESTADOS_MOB.bueno;
         const det = [m.descripcion, m.ubicacion].filter(Boolean).join(' · ');
         return `<tr data-id="${m.id}">
-          <td class="mob-num">${m.num_inventario ? esc(m.num_inventario) : '<span class="ayuda">Sin etiqueta</span>'}</td>
+          <td class="mob-num">${m.num_inventario ? esc(m.num_inventario) : '<span class="ayuda">Sin etiqueta</span>'}${(() => { const pr = prestamoDeMob(m.id); return pr ? ` <span class="pc-prest ${vencido(pr) ? 'vencido' : ''}" title="${esc(`Prestado a ${pr.solicitante}`)}">${icono('prestamo', 'sm')}</span>` : ''; })()}</td>
           ${ambos ? `<td>${esc(labCorto(labPorId(m.laboratorio_id)))}</td>` : ''}
           ${conPC ? `<td>${pcs.length ? pcs.map((e) => `<button class="pd-pc" data-eq="${e.id}" title="Ver en el mapa (${esc(ubicacionTxt(e))})"><i class="punto st-${e.estado || 'azul'}"></i>${esc(e.numero)}</button>`).join(' ') : '<span class="ayuda">—</span>'}</td>` : ''}
           <td>${admin

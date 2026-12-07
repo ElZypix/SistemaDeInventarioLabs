@@ -9,6 +9,7 @@ import {
   soPorId, swPorId, compPorId, textoDisco, lugarPorId, equipoPorId, equiposLab, lugaresLab, labPorId, ubicacionTxt, pasaFiltros, hayFiltros,
   diasDesde, haceTxt, fechaCorta,
   ESTADOS_MOB, mobDeEquipo, nombreMob,
+  prestamoDeEquipo, vencido, PARTES_TXT,
 } from './estado.js';
 import { abrirEquipo, abrirLote, abrirCopiar } from './equipo.js';
 import { contar, ondaColor, pulso, confeti } from './animaciones.js';
@@ -337,6 +338,14 @@ export function aplicarFiltros() {
 }
 
 /* ---------- Tarjeta de PC ---------- */
+/** Ícono en la tarjeta si la PC (o una parte) está prestada. */
+function prestTarjeta(e) {
+  const x = prestamoDeEquipo(e.id);
+  if (!x) return '';
+  const que = x.arts.map((a) => PARTES_TXT[a.parte] || '').join(', ');
+  return `<span class="pc-prest ${vencido(x.p) ? 'vencido' : ''}" title="${esc(`${que} prestado a ${x.p.solicitante}${vencido(x.p) ? ' (vencido)' : ''}`)}">${icono('prestamo')}</span>`;
+}
+
 /** Aviso en la tarjeta si su silla o mesa está dañada. */
 function mobMalo(e) {
   const malos = S.mobiliario.filter((m) => m.estado === 'danado' && m.equipos.includes(e.id));
@@ -364,6 +373,7 @@ function tarjetaPC(e) {
         <span class="pc-num">${esc(e.numero)}</span>
         ${e.tipo === 'mac' ? '<span class="pc-tipo">MAC</span>' : ''}
         ${e.estado_manual ? `<span class="pc-lock" title="Estado fijado manualmente">${icono('candado')}</span>` : ''}
+        ${prestTarjeta(e)}
         ${mobMalo(e)}
         ${e.pendientes ? `<span class="pc-pend" title="${e.pendientes} pendiente${e.pendientes === 1 ? '' : 's'}">${icono('tareas')}${e.pendientes}</span>` : ''}
         ${S.modelo === e.id ? '<span class="pc-modelo" title="Equipo modelo para copiar">MODELO</span>' : ''}
@@ -675,6 +685,7 @@ function mostrarTip(pcEl) {
       ${e.estado_desde ? `<dt>Desde</dt><dd>${esc(fechaCorta(e.estado_desde))} (${haceTxt(e.estado_desde)})</dd>` : ''}
       ${e.pendientes ? `<dt>Pendientes</dt><dd>${e.pendientes} sin completar</dd>` : ''}
       ${mobTip(e)}
+      ${(() => { const x = prestamoDeEquipo(e.id); return x ? `<dt>Prestado</dt><dd>${esc(x.arts.map((a) => PARTES_TXT[a.parte]).join(', '))} a ${esc(x.p.solicitante)}${vencido(x.p) ? ' · <b class="tp-mob st-rojo">vencido</b>' : ''}</dd>` : ''; })()}
     </dl>
     ${specsTip(e)}
     ${e.estado_manual && e.motivo_manual ? `<div class="tp-motivo">${icono('candado', 'sm')} ${esc(e.motivo_manual)}</div>` : ''}`;

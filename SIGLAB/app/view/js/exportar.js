@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { toast } from './ui.js';
 import {
-  S, ESTADOS, PERIFERICOS, PER_ESTADOS, soPorId, swPorId, lugarPorId, equiposOrdenados, fechaCorta, compPorId, textoDisco, mobDeEquipo,
+  S, ESTADOS, PERIFERICOS, PER_ESTADOS, soPorId, swPorId, lugarPorId, equiposOrdenados, fechaCorta, compPorId, textoDisco, mobDeEquipo, vencido,
 } from './estado.js';
 
 /* ------------------------------------------------------------------ */
@@ -227,6 +227,19 @@ export async function exportarExcel(boton) {
             { v: { bueno: 'Bueno', regular: 'Regular', danado: 'Dañado' }[m.estado] || m.estado, s: m.estado === 'bueno' ? 3 : m.estado === 'danado' ? 4 : 2 },
             m.descripcion || '', m.ubicacion || '', m.observaciones || '',
           ]),
+      },
+      {
+        nombre: 'Préstamos',
+        titulo: `Préstamos activos (${hoy})`,
+        encabezados: ['Laboratorio', 'Solicitante', 'Tipo', 'Área', 'Contacto', 'Artículos', 'Salida', 'Debe regresar', 'Estado', 'Entregó', 'Observaciones'],
+        anchos: [22, 28, 14, 20, 18, 44, 17, 17, 10, 22, 34],
+        filas: S.prestamos.map((p) => [
+          corto(S.labs.find((l) => l.id === p.laboratorio_id) || { nombre: '' }), p.solicitante,
+          { docente: 'Docente', administrativo: 'Administrativo', area: 'Área', alumno: 'Alumno', otro: 'Otro' }[p.tipo_solicitante] || '',
+          p.area || '', p.contacto || '', p.articulos.map((a) => a.descripcion).join(', '),
+          p.salida.slice(0, 16), p.devolucion_esperada.slice(0, 16),
+          vencido(p) ? { v: 'Vencido', s: 4 } : { v: 'Prestado', s: 3 }, p.entrego_por || '', p.observaciones || '',
+        ]),
       },
       {
         nombre: 'Pendientes',

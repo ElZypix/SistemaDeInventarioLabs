@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../model/php/InventarioModelo.php';
 require_once __DIR__ . '/../../model/php/CatalogoModelo.php';
 require_once __DIR__ . '/../../model/php/AjustesModelo.php';
 require_once __DIR__ . '/../../model/php/MobiliarioModelo.php';
+require_once __DIR__ . '/../../model/php/PrestamoModelo.php';
 
 $accion = $_GET['accion'] ?? '';
 $inv = new InventarioModelo();
@@ -120,6 +121,7 @@ switch ($accion) {
             'ajustes'      => (new AjustesModelo())->todos(),
             'mobiliario'   => ($mob = new MobiliarioModelo())->listar(),
             'tipos_mobiliario' => $mob->tipos(),
+            'prestamos'    => (new PrestamoModelo())->listar(true),
         ]);
 
     case 'guardarEquipo':

@@ -6,7 +6,7 @@ import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js
 import {
   S, ESTADOS, PERIFERICOS, PER_ESTADOS, FAMILIAS, esAdmin, estadoAuto,
   soPorId, labPorId, lugarPorId, equipoPorId, equiposLab, lugaresLab, actualizarEquipos, ubicacionTxt, norm,
-  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo,
+  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo, prestamoDeEquipo, vencido, PARTES_TXT,
 } from './estado.js';
 import { editorSpecs } from './specs.js';
 import { animarPeriferico } from './animaciones.js';
@@ -133,7 +133,13 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
 
   const notasHtml = `<textarea class="textarea" id="eq-obs" maxlength="1000" placeholder="Detalles que quieras recordar de este equipo" ${dis}>${esc(d.observaciones || '')}</textarea>`;
 
+  // ¿Está prestada (completa o alguna parte)?
+  const prest = nuevo ? null : prestamoDeEquipo(equipo.id);
+  const avisoPrestamo = prest ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
+    <span><b>${esc(prest.arts.map((a) => PARTES_TXT[a.parte] || a.descripcion).join(', '))}</b> prestado a <b>${esc(prest.p.solicitante)}</b>
+    · ${vencido(prest.p) ? 'venció' : 'regresa'} ${esc(fechaCorta(prest.p.devolucion_esperada))}, ${esc(prest.p.devolucion_esperada.slice(11, 16))}</span></div>` : '';
   const cuerpo = el(`<div class="ficha">
+    ${avisoPrestamo}
     <div class="ficha-fila"><span class="ficha-lbl">Periféricos</span>
       <div class="perif-botones" id="eq-perif">
         ${PERIFERICOS.map((p) => `<button type="button" class="perif-btn" data-p="${p.clave}" ${dis}>
@@ -168,6 +174,7 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
 
   if (admin && !nuevo) {
     pie.prepend(menuMas([
+      ...(prest ? [] : [{ texto: 'Prestar esta PC…', icono: 'prestamo', accion: () => { m.cerrar(); import('./prestamos.js').then((x) => x.prestarEquipo(equipo)); } }]),
       { texto: 'Usar como modelo para copiar', icono: 'copiar', accion: () => { m.cerrar(); usarComoModelo(equipo.id); } },
       { texto: 'Eliminar equipo', icono: 'basura', peligro: true, accion: () => borrar() },
     ]));
