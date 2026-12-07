@@ -37,6 +37,10 @@ $esAdmin = $u['rol'] === 'admin';
   <script>try { localStorage.setItem('siglab-tema', '<?= $u['tema'] === 'dark' ? 'dark' : 'light' ?>'); } catch (e) {}</script>
   <link rel="stylesheet" href="view/css/base.css?v=<?= $v ?>">
   <link rel="stylesheet" href="view/css/app.css?v=<?= $v ?>">
+  <?php // Mapa de módulos: cada archivo JS lleva la versión, así el navegador no usa copias viejas tras una actualización.
+    $mods = [];
+    foreach (glob(__DIR__ . '/view/js/*.js') as $f) { $n = basename($f); $mods["./view/js/$n"] = "./view/js/$n?v=$v"; } ?>
+  <script type="importmap"><?= json_encode(['imports' => $mods], JSON_UNESCAPED_SLASHES) ?></script>
   <script id="sesion" type="application/json"><?= json_encode($publico, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 </head>
 <body class="<?= $esAdmin ? 'es-admin' : 'es-visor' ?>">
@@ -54,6 +58,7 @@ $esAdmin = $u['rol'] === 'admin';
       <button class="nav-item" data-vista="matriz"><span data-icono="matriz"></span><span>Software</span></button>
       <button class="nav-item" data-vista="pendientes"><span data-icono="tareas"></span><span>Pendientes</span></button>
       <button class="nav-item" data-vista="mobiliario"><span data-icono="silla"></span><span>Mobiliario</span></button>
+      <button class="nav-item" data-vista="prestamos"><span data-icono="prestamo"></span><span>Préstamos</span><b class="nav-badge" id="badge-prestamos" hidden></b></button>
       <?php if ($esAdmin): ?>
       <button class="nav-item" data-vista="catalogos"><span data-icono="catalogo"></span><span>Catálogos</span></button>
       <button class="nav-item" data-vista="usuarios"><span data-icono="usuarios"></span><span>Usuarios</span></button>
@@ -147,6 +152,12 @@ $esAdmin = $u['rol'] === 'admin';
       <section class="vista" id="vista-pendientes" data-vista="pendientes">
         <div class="vista-head"><div><h1>Pendientes</h1><p>Tareas por hacer en cada equipo.</p></div></div>
         <div id="pendientes"></div>
+      </section>
+
+      <!-- ============ Vista: préstamos ============ -->
+      <section class="vista" id="vista-prestamos" data-vista="prestamos">
+        <div class="vista-head"><div><h1>Préstamos</h1><p>Qué se prestó, a quién y cuándo debe regresar.</p></div></div>
+        <div id="prestamos"></div>
       </section>
 
       <!-- ============ Vista: mobiliario ============ -->

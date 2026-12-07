@@ -27,6 +27,7 @@ export const S = {
   componentes: [],
   perfiles: [],
   mobiliario: [],
+  prestamos: [],
   tiposMob: [],
   labId: null,
   modelo: null, // equipo modelo para "copiar configuración"
@@ -48,6 +49,20 @@ const minus = (t) => (t || '').toLocaleLowerCase('es');
 export const esTipo = (m, tipo) => minus(m.tipo) === minus(tipo);
 /** Mueble de cierto tipo ligado a la PC (silla, mesa…), o null. */
 export const mobDeEquipo = (eqId, tipo) => S.mobiliario.find((m) => esTipo(m, tipo) && m.equipos.includes(eqId)) || null;
+/* ---------- Préstamos (S.prestamos = solo los activos) ---------- */
+export const fechaDe = (t) => (t ? new Date(t.replace(' ', 'T')) : null);
+export const vencido = (p) => !p.devuelto_en && fechaDe(p.devolucion_esperada) < new Date();
+/** Préstamo activo que tiene a esta PC (completa o alguna parte), con los artículos de esa PC. */
+export const prestamoDeEquipo = (eqId) => {
+  for (const p of S.prestamos) {
+    const arts = p.articulos.filter((a) => a.equipo_id === eqId);
+    if (arts.length) return { p, arts };
+  }
+  return null;
+};
+export const prestamoDeMob = (id) => S.prestamos.find((p) => p.articulos.some((a) => a.mobiliario_id === id)) || null;
+export const PARTES_TXT = { completa: 'PC completa', monitor: 'Monitor', teclado: 'Teclado', mouse: 'Mouse' };
+
 /** "Silla S-014" / "Silla (sin etiqueta)" */
 export const nombreMob = (m) => `${m.tipo} ${m.num_inventario || '(sin etiqueta)'}`;
 

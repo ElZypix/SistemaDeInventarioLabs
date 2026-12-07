@@ -47,6 +47,7 @@ const P = {
   estadisticas: '<path d="M3 3v18h18"/><path d="M7 15v3M11 11v7M15 7v11M19 12v6"/>',
   matriz: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
   caja: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  prestamo: '<path d="M4 9h13l-4-4M20 15H7l4 4"/>',
   silla: '<path d="M7 3h10v8H7z"/><path d="M5 11h14v3H5zM7 14v7M17 14v7"/>',
   mesa: '<path d="M3 8h18v3H3zM5 11v9M19 11v9M9 11v4h6v-4"/>',
   tareas: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',

@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { icono, pintarIconos } from './iconos.js';
 import { esc, el, toast, abrirModal, conCarga, aplicarTema, pintarBotonTema, temaActual, agitar, debounce } from './ui.js';
-import { S, ESTADOS, esAdmin, estadoDe, equiposLab, labPorId, ubicacionTxt, coincideTexto } from './estado.js';
+import { S, ESTADOS, esAdmin, estadoDe, equiposLab, labPorId, ubicacionTxt, coincideTexto, vencido } from './estado.js';
 import { renderTodo, mostrarEsqueleto, cambiarLab, alternarSeleccion, alternarEdicion, aplicarFiltros, resaltarEquipo } from './mapa.js';
 import { abrirEquipo } from './equipo.js';
 import { combobox } from './combobox.js';
@@ -28,12 +28,32 @@ async function cargar() {
   S.perfiles = d.perfiles || [];
   S.mobiliario = d.mobiliario || [];
   S.tiposMob = d.tipos_mobiliario || [];
+  S.prestamos = d.prestamos || [];
+  pintarBadgePrestamos();
   let guardado = null;
   try { guardado = Number(localStorage.getItem('siglab-lab')); } catch { /* */ }
   S.labId = S.labs.some((l) => l.id === guardado) ? guardado : S.labs[0]?.id;
 }
 
 alCambiarMobiliario(() => renderTodo());
+
+/** Vuelve a pedir todo al servidor (p. ej. tras recibir algo dañado) y repinta el mapa. */
+async function recargarDatos() {
+  await cargar();
+  renderTodo();
+}
+
+/** Numerito rojo en "Préstamos" con los que ya pasaron su hora de regreso. */
+export function pintarBadgePrestamos() {
+  const b = document.getElementById('badge-prestamos');
+  if (!b) return;
+  const n = S.prestamos.filter(vencido).length;
+  b.textContent = n;
+  b.hidden = !n;
+  b.title = n ? `${n} préstamo${n === 1 ? '' : 's'} vencido${n === 1 ? '' : 's'}` : '';
+}
+setInterval(pintarBadgePrestamos, 60000);
+document.addEventListener('prestamos-cambio', () => { pintarBadgePrestamos(); renderTodo(); });
 
 async function iniciar() {
   try {
@@ -62,6 +82,7 @@ const cargadores = {
   matriz: () => import('./matriz.js').then((m) => m.mostrarMatriz()),
   pendientes: () => import('./pendientes.js').then((m) => m.mostrarPendientes(irAEquipo)),
   mobiliario: () => import('./mobiliario.js').then((m) => m.mostrarMobiliario(irAEquipo)),
+  prestamos: () => import('./prestamos.js').then((m) => m.mostrarPrestamos(irAEquipo, recargarDatos)),
   catalogos: () => import('./catalogos.js').then((m) => m.mostrarCatalogos()),
   usuarios: () => import('./usuarios.js').then((m) => m.mostrarUsuarios()),
   respaldo: () => import('./respaldo.js').then((m) => m.mostrarRespaldo()),
