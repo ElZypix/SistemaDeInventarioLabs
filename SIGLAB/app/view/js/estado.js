@@ -60,6 +60,19 @@ export const prestamoDeEquipo = (eqId) => {
   }
   return null;
 };
+/**
+ * Lo que tiene prestado una PC y la deja Fuera de servicio / con Detalle menor (incluye cables y accesorios suyos).
+ * Mientras exista, su estado y lo prestado solo se cambian desde Préstamos.
+ */
+export function bloqueoDeEquipo(eqId) {
+  const arts = [];
+  for (const p of S.prestamos) for (const a of p.articulos) {
+    if (a.equipo_afectado_id === eqId && (a.pc_estado === 'rojo' || a.pc_estado === 'ambar')) arts.push({ ...a, p });
+  }
+  if (!arts.length) return null;
+  const partes = new Set(arts.flatMap((a) => (a.parte === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : a.parte ? [a.parte] : [])));
+  return { arts, partes, p: arts[0].p };
+}
 export const prestamoDeMob = (id) => S.prestamos.find((p) => p.articulos.some((a) => a.mobiliario_id === id)) || null;
 export const PARTES_TXT = { completa: 'PC completa', monitor: 'Monitor', teclado: 'Teclado', mouse: 'Mouse' };
 

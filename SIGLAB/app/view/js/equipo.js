@@ -6,7 +6,7 @@ import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js
 import {
   S, ESTADOS, PERIFERICOS, PER_ESTADOS, FAMILIAS, esAdmin, estadoAuto,
   soPorId, labPorId, lugarPorId, equipoPorId, equiposLab, lugaresLab, actualizarEquipos, ubicacionTxt, norm,
-  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo, prestamoDeEquipo, vencido, PARTES_TXT,
+  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo, prestamoDeEquipo, bloqueoDeEquipo, vencido, PARTES_TXT,
 } from './estado.js';
 import { editorSpecs } from './specs.js';
 import { animarPeriferico } from './animaciones.js';
@@ -113,8 +113,16 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
         <span class="ayuda" id="eq-lab-ayuda">${admin ? 'Para moverla dentro del laboratorio, arrástrala en el mapa.' : ''}</span></div>`}
     </div>`;
 
+  // Con algo prestado, el estado y lo prestado se cambian solo desde Préstamos.
+  const bloqueo = nuevo ? null : bloqueoDeEquipo(equipo.id);
   // Estado: un clic. "Automático" lo calcula con los periféricos; el motivo es opcional.
-  const estadoHtml = `
+  const estadoHtml = bloqueo ? `
+    <input type="checkbox" id="eq-manual" hidden ${d.estado_manual ? 'checked' : ''}>
+    <div class="estado-chips" id="eq-chips" hidden></div>
+    <div class="estado-bloq st-${d.estado_manual || 'rojo'}"><i class="punto st-${d.estado_manual || 'rojo'}"></i>
+      <div><b>${esc(ESTADOS[d.estado_manual]?.nombre || 'Fuera de servicio')}</b><span>${esc(d.motivo_manual || '')}</span>
+      <small>${icono('candado', 'sm')} Mientras esté prestado, esto solo se cambia desde <a href="#" id="eq-ir-prest">Préstamos</a>.</small></div></div>
+    <div class="colapsable" id="eq-col" hidden><div><input class="input" id="eq-motivo" value="${esc(d.motivo_manual || '')}" disabled></div></div>` : `
     <input type="checkbox" id="eq-manual" hidden ${d.estado_manual ? 'checked' : ''}>
     <div class="estado-chips" id="eq-chips">
       <button type="button" class="estado-chip" data-v="" ${dis}>${icono('auto', 'sm')} Automático</button>
@@ -135,14 +143,16 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
 
   // ¿Está prestada (completa o alguna parte)?
   const prest = nuevo ? null : prestamoDeEquipo(equipo.id);
-  const avisoPrestamo = prest ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
+  const avisoPrestamo = bloqueo && !prest ? `<div class="aviso-prest ${vencido(bloqueo.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
+    <span>Prestado a <b>${esc(bloqueo.p.solicitante)}</b>: ${esc(bloqueo.arts.map((a) => a.descripcion.replace(/ de \S+$/, '')).join(', '))}</span></div>`
+    : prest ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
     <span>Prestado a <b>${esc(prest.p.solicitante)}</b>: ${esc(prest.arts.map((a) => PARTES_TXT[a.parte] || a.descripcion).join(', '))}
     · ${vencido(prest.p) ? 'venció' : 'regresa'} ${esc(fechaCorta(prest.p.devolucion_esperada))}, ${esc(prest.p.devolucion_esperada.slice(11, 16))}</span></div>` : '';
   const cuerpo = el(`<div class="ficha">
     ${avisoPrestamo}
     <div class="ficha-fila"><span class="ficha-lbl">Periféricos</span>
       <div class="perif-botones" id="eq-perif">
-        ${PERIFERICOS.map((p) => `<button type="button" class="perif-btn" data-p="${p.clave}" ${dis}>
+        ${PERIFERICOS.map((p) => `<button type="button" class="perif-btn" data-p="${p.clave}" ${bloqueo?.partes.has(p.clave) ? 'disabled title="Está prestado: se cambia desde Préstamos"' : dis}>
           <span class="perif-ico">${icono(p.icono)}</span><small>${p.nombre.replace(' / Gabinete', '')}</small></button>`).join('')}
         ${admin ? '<span class="ayuda perif-ayuda">Clic para cambiar</span>' : ''}
       </div></div>
@@ -249,7 +259,8 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
     pintarEstado();
   }
   $('#eq-chips').addEventListener('click', (e) => { const b = e.target.closest('.estado-chip'); if (b && !b.disabled) fijarEstado(b.dataset.v); });
-  if (admin) {
+  $('#eq-ir-prest')?.addEventListener('click', (e) => { e.preventDefault(); m.cerrar(); document.querySelector('.nav-item[data-vista=prestamos]')?.click(); });
+  if (admin && !bloqueo) {
     // La pastilla del encabezado abre un menú rápido de estados
     const pill = m.modal.querySelector('#eq-pill');
     pill.classList.add('clic');

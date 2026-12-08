@@ -127,7 +127,13 @@ switch ($accion) {
     case 'guardarEquipo':
         $u = admin_escritura();
         $d = validar_equipo(entrada(), $inv, $cat);
-        if ($d['id'] && !$inv->equipo($d['id'])) error_out('El equipo ya no existe.', 404);
+        if ($d['id'] && !($actual = $inv->equipo($d['id']))) error_out('El equipo ya no existe.', 404);
+        if ($d['id'] && ($b = (new PrestamoModelo())->bloqueos()[$d['id']] ?? null)) {
+            // Con algo prestado, el estado y lo prestado solo se cambian desde Préstamos.
+            $d['estado_manual'] = $actual['estado_manual'];
+            $d['motivo_manual'] = $actual['motivo_manual'];
+            foreach ($b['partes'] as $parte) if (isset($d[$parte])) $d[$parte] = $actual[$parte];
+        }
         $id = $inv->guardarEquipo($d, (int)$u['id']);
         json_out(['ok' => true, 'equipo' => $inv->equipo($id), 'componentes' => $cat->componentes(), 'mensaje' => "{$d['numero']} guardado."]);
 
@@ -136,6 +142,9 @@ switch ($accion) {
         $id = (int)(entrada()['id'] ?? 0);
         $e = $inv->equipo($id);
         if (!$e) error_out('El equipo ya no existe.', 404);
+        if ($b = (new PrestamoModelo())->bloqueos()[$id] ?? null) {
+            error_out("{$e['numero']} tiene un préstamo activo a {$b['solicitante']}. Recíbelo primero en Préstamos.", 409);
+        }
         $inv->eliminarEquipo($id);
         json_out(['ok' => true, 'mensaje' => "{$e['numero']} eliminado."]);
 
@@ -182,9 +191,21 @@ switch ($accion) {
             $limpio['estado'] = ['estado' => $est['estado'], 'motivo' => $motivo === '' ? null : $motivo];
         }
 
-        $inv->lote($ids, $limpio, (int)$u['id']);
+        // Las PCs con algo prestado conservan su estado y lo prestado (eso se cambia desde Préstamos).
+        $bloq = array_intersect_key((new PrestamoModelo())->bloqueos(), array_flip($ids));
+        $libres = array_values(array_diff($ids, array_keys($bloq)));
+        if ($libres) $inv->lote($libres, $limpio, (int)$u['id']);
+        foreach ($bloq as $id => $b) {
+            $c2 = $limpio;
+            unset($c2['estado']);
+            $c2['perifericos'] = array_diff_key($limpio['perifericos'], array_flip($b['partes']));
+            $inv->lote([$id], $c2, (int)$u['id']);
+        }
         $n = count($ids);
-        json_out(['ok' => true, 'equipos' => $inv->equipos(null, $ids), 'componentes' => $cat->componentes(), 'mensaje' => "Se actualizaron $n equipo" . ($n === 1 ? '' : 's') . '.']);
+        $aviso = ($bloq && (isset($limpio['estado']) || $limpio['perifericos']))
+            ? ' ' . (count($bloq) === 1 ? 'Una PC con préstamo activo conservó su estado' : count($bloq) . ' PCs con préstamo activo conservaron su estado')
+              . ' (eso se cambia desde Préstamos).' : '';
+        json_out(['ok' => true, 'equipos' => $inv->equipos(null, $ids), 'componentes' => $cat->componentes(), 'mensaje' => "Se actualizaron $n equipo" . ($n === 1 ? '' : 's') . '.' . $aviso]);
 
     case 'copiar':
         $u = admin_escritura();
@@ -196,7 +217,11 @@ switch ($accion) {
         if (count($inv->equipos(null, $ids)) !== count($ids)) error_out('Algunos equipos ya no existen. Recarga el mapa.', 404);
         $partes = array_values(array_intersect((array)($d['partes'] ?? []), ['perifericos', 'so', 'software', 'specs', 'estado']));
         if (!$partes) error_out('Elige qué quieres copiar.');
-        $inv->copiar($origen['id'], $ids, $partes, (int)$u['id']);
+        $bloq = array_intersect_key((new PrestamoModelo())->bloqueos(), array_flip($ids));
+        $libres = array_values(array_diff($ids, array_keys($bloq)));
+        if ($libres) $inv->copiar($origen['id'], $libres, $partes, (int)$u['id']);
+        $partesBloq = array_values(array_diff($partes, ['estado', 'perifericos']));
+        if ($bloq && $partesBloq) $inv->copiar($origen['id'], array_keys($bloq), $partesBloq, (int)$u['id']);
         $n = count($ids);
         json_out(['ok' => true, 'equipos' => $inv->equipos(null, $ids),
             'mensaje' => "Configuración de {$origen['numero']} copiada a $n equipo" . ($n === 1 ? '' : 's') . '.']);

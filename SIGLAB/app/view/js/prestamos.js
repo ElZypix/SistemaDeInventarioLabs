@@ -135,9 +135,11 @@ function tarjeta(p, admin) {
       <div class="pr-quien">${labFiltro === 'todos' ? etiquetaLab(p.laboratorio_id) : ''}<b>${esc(p.solicitante)}</b><span>${esc(TIPOS[p.tipo_solicitante] || '')}${p.area ? ` · ${esc(p.area)}` : ''}${p.contacto ? ` · ${esc(p.contacto)}` : ''}</span></div>
       <div class="pr-arts">${p.articulos.map((a) => {
         const st = a.estado_regreso && a.estado_regreso !== 'bueno' ? ESTADOS_MOB[a.estado_regreso] : null;
-        return `<button type="button" class="pr-art ${st ? `st-${st.color}` : ''}" data-art-eq="${a.equipo_id || ''}" data-art-mob="${a.mobiliario_id || ''}"
-          title="${st ? `Regresó: ${st.nombre.toLowerCase()}` : a.equipo_id ? 'Ver en el mapa' : 'Ver en Mobiliario'}">${icono(iconoArt(a), 'sm')}${esc(a.descripcion)}</button>`;
+        const ok = !devuelto && a.pc_estado === 'ok';
+        return `<button type="button" class="pr-art ${st ? `st-${st.color}` : ''} ${ok ? 'ok' : ''}" data-art-eq="${a.equipo_id || ''}" data-art-mob="${a.mobiliario_id || ''}"
+          title="${st ? `Regresó: ${st.nombre.toLowerCase()}` : ok ? 'La PC ya tiene otro en su lugar' : a.equipo_id ? 'Ver en el mapa' : 'Ver en Mobiliario'}">${icono(iconoArt(a), 'sm')}${esc(a.descripcion)}${ok ? '<span class="pr-ok">· PC operativa</span>' : ''}</button>`;
       }).join('')}</div>
+      ${admin && !devuelto ? botonesOperativa(p) : ''}
     </div>
     <div class="pr-tiempo">
       <span class="pr-plazo">${plazo}</span>
@@ -150,6 +152,40 @@ function tarjeta(p, admin) {
     </div>
     ${p.observaciones || p.obs_devolucion ? `<div class="pr-obs">${p.observaciones ? esc(p.observaciones) : ''}${p.obs_devolucion ? `${p.observaciones ? ' · ' : ''}Al regresar: ${esc(p.obs_devolucion)}` : ''}</div>` : ''}
   </article>`;
+}
+
+/**
+ * PCs que este préstamo dejó sin servicio y que se pueden volver a poner en marcha
+ * (por ejemplo, si consiguieron otro cable o monitor antes de que regrese lo prestado).
+ */
+function botonesOperativa(p) {
+  const pcs = new Map();
+  for (const a of p.articulos) {
+    if (!a.equipo_afectado_id || a.parte === 'completa' || (a.pc_estado !== 'rojo' && a.pc_estado !== 'ambar')) continue;
+    const e = equipoPorId(a.equipo_afectado_id);
+    if (e) pcs.set(e.id, e);
+  }
+  if (!pcs.size) return '';
+  return `<div class="pr-pc-op">${[...pcs.values()].map((e) => `<button type="button" class="btn sm" data-operativa="${e.id}"
+    title="Consiguieron con qué reponerlo: la PC vuelve a funcionar aunque lo prestado no haya regresado">${icono('check', 'sm')} ${esc(e.numero)} ya está operativa</button>`).join('')}</div>`;
+}
+
+async function hacerOperativa(p, eqId) {
+  const e = equipoPorId(eqId);
+  const que = p.articulos.filter((a) => a.equipo_afectado_id === eqId && a.pc_estado !== 'ok').map((a) => a.descripcion.replace(/ de \S+$/, '')).join(', ');
+  const ok = await confirmar({
+    titulo: `¿${e.numero} ya está operativa?`,
+    mensaje: `Úsalo si consiguieron otro ${que.toLowerCase()} para ${e.numero} antes de que regrese lo prestado. `
+      + `La PC vuelve al estado que tenía antes del préstamo y se puede editar normalmente. `
+      + `El préstamo de ${p.solicitante} sigue activo hasta que lo recibas.`,
+    aceptar: 'Sí, ya está operativa',
+  });
+  if (!ok) return;
+  try {
+    const r = await api('ctrl/php/prestamosApi.php?accion=operativa', { body: { id: p.id, equipo_id: eqId } });
+    guardarRespuesta(r); toast(r.mensaje);
+    await recargar();
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 function prepararEventos() {
@@ -169,6 +205,8 @@ function prepararEventos() {
     if (!card) return;
     const p = todos.find((x) => x.id === Number(card.dataset.id)) || S.prestamos.find((x) => x.id === Number(card.dataset.id));
     if (!p) return;
+    const op = t.closest('[data-operativa]');
+    if (op) { hacerOperativa(p, Number(op.dataset.operativa)); return; }
     if (t.closest('[data-recibir]')) recibir(p);
     else if (t.closest('[data-editar]')) editar(p);
   });
@@ -353,7 +391,8 @@ export function nuevo(preseleccion = null) {
     const pcFija = !!s.equipo_id;
     const opcionesPC = equiposOrdenados(lab).map((e) => `<option value="${e.id}" ${e.id === s.equipo_afectado_id ? 'selected' : ''}>${esc(e.numero)}</option>`).join('');
     return `<div class="pr-sel-pc">
-      <label class="pr-check"><input type="checkbox" data-asoc ${s.asociado ? 'checked' : ''}><span>${pcFija ? 'Afecta a la PC' : 'Pertenece a una PC'}</span></label>
+      ${pcFija ? `<span class="pr-check">${icono('cpu', 'sm')}<span>Es de ${esc(equipoPorId(s.equipo_id)?.numero || '')}</span></span>`
+        : `<label class="pr-check"><input type="checkbox" data-asoc ${s.asociado ? 'checked' : ''}><span>Pertenece a una PC</span></label>`}
       ${s.asociado ? `${pcFija ? '' : `<select class="select sm" data-pc><option value="">Elige la PC…</option>${opcionesPC}</select>`}
         <span class="pr-sel-flecha">→ la PC queda</span>
         <select class="select sm pr-pcest st-${s.pc_estado === 'ambar' ? 'ambar' : 'rojo'}" data-pcest>

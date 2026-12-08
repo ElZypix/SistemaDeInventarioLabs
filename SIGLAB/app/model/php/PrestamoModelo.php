@@ -195,8 +195,9 @@ final class PrestamoModelo
     /** Artículos prestados ahora mismo que afectan a la PC. */
     private function activosDePC(int $equipoId, int $exceptoPrestamo = 0): array
     {
-        $st = $this->db->prepare('SELECT a.*, p.solicitante FROM prestamo_articulos a JOIN prestamos p ON p.id = a.prestamo_id
-                                  WHERE a.equipo_afectado_id = ? AND p.devuelto_en IS NULL AND p.id <> ? ORDER BY a.id');
+        $st = $this->db->prepare("SELECT a.*, p.solicitante FROM prestamo_articulos a JOIN prestamos p ON p.id = a.prestamo_id
+                                  WHERE a.equipo_afectado_id = ? AND p.devuelto_en IS NULL AND p.id <> ?
+                                    AND a.pc_estado IN ('rojo', 'ambar') ORDER BY a.id");
         $st->execute([$equipoId, $exceptoPrestamo]);
         return $st->fetchAll();
     }
@@ -241,7 +242,9 @@ final class PrestamoModelo
     public function liberarPCs(array $p, array $estados = []): void
     {
         $porPC = [];
-        $st = $this->db->prepare('SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id IS NOT NULL');
+        // Las PCs que ya se dejaron operativas (pc_estado = 'ok') no cambian al recibir.
+        $st = $this->db->prepare("SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id IS NOT NULL
+                                  AND pc_estado IN ('rojo', 'ambar')");
         $st->execute([$p['id']]);
         foreach ($st->fetchAll() as $a) $porPC[(int)$a['equipo_afectado_id']][] = $a;
         foreach ($porPC as $eq => $arts) {
@@ -265,6 +268,59 @@ final class PrestamoModelo
                     $this->fijarEstadoPC($eq, $arts[0]['estado_previo'] ?: null, $arts[0]['motivo_previo'] ?: null);
                 }
             }
+        }
+    }
+
+    /**
+     * PCs que tienen algo prestado y por eso no se pueden editar fuera de Préstamos.
+     * @return array<int,array{solicitante:string,partes:string[]}>  equipo_id => quién y qué partes
+     */
+    public function bloqueos(): array
+    {
+        $out = [];
+        $q = $this->db->query("SELECT a.equipo_afectado_id AS eq, a.parte, p.solicitante FROM prestamo_articulos a
+                               JOIN prestamos p ON p.id = a.prestamo_id
+                               WHERE p.devuelto_en IS NULL AND a.equipo_afectado_id IS NOT NULL AND a.pc_estado IN ('rojo', 'ambar')");
+        foreach ($q->fetchAll() as $r) {
+            $id = (int)$r['eq'];
+            $out[$id]['solicitante'] = $r['solicitante'];
+            $out[$id]['partes'] ??= [];
+            // PC completa: todos sus periféricos quedan bloqueados
+            $partes = $r['parte'] === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : ($r['parte'] ? [$r['parte']] : []);
+            $out[$id]['partes'] = array_values(array_unique([...$out[$id]['partes'], ...$partes]));
+        }
+        return $out;
+    }
+
+    /**
+     * Encontraron con qué reponer lo prestado: la PC vuelve a estar operativa (a su estado de antes)
+     * aunque el préstamo siga activo. Si otra persona tiene algo más de esa PC, sigue marcada por eso.
+     */
+    public function operativa(int $prestamoId, int $equipoId): bool
+    {
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare("SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id = ?
+                                      AND pc_estado IN ('rojo', 'ambar') ORDER BY id");
+            $st->execute([$prestamoId, $equipoId]);
+            $arts = $st->fetchAll();
+            if (!$arts) { $this->db->rollBack(); return false; }
+            $this->db->prepare("UPDATE prestamo_articulos SET pc_estado = 'ok' WHERE prestamo_id = ? AND equipo_afectado_id = ?
+                                AND pc_estado IN ('rojo', 'ambar')")->execute([$prestamoId, $equipoId]);
+            if ($this->activosDePC($equipoId)) {
+                $this->pintarPC($equipoId);
+            } else {
+                $q = $this->db->prepare('SELECT motivo_manual FROM equipos WHERE id = ?');
+                $q->execute([$equipoId]);
+                if (str_starts_with((string)$q->fetchColumn(), self::PREFIJO)) {
+                    $this->fijarEstadoPC($equipoId, $arts[0]['estado_previo'] ?: null, $arts[0]['motivo_previo'] ?: null);
+                }
+            }
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
         }
     }
 

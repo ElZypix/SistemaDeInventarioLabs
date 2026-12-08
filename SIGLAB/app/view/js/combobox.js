@@ -14,6 +14,21 @@ export function lista(contenedor) {
   contenedor.append(ul);
   let items = [];
   let activo = -1;
+  /** La lista flota sobre todo (no la recorta la ventana modal): se acomoda abajo o arriba del campo según el espacio. */
+  function colocar(e) {
+    if (ul.hidden || (e && e.target === ul)) return;
+    const r = contenedor.getBoundingClientRect();
+    const abajo = innerHeight - r.bottom - 12;
+    const arriba = r.top - 12;
+    const haciaArriba = abajo < 220 && arriba > abajo;
+    Object.assign(ul.style, {
+      position: 'fixed', left: `${r.left}px`, width: `${r.width}px`, right: 'auto',
+      top: haciaArriba ? 'auto' : `${r.bottom + 6}px`,
+      bottom: haciaArriba ? `${innerHeight - r.top + 6}px` : 'auto',
+      maxHeight: `${Math.max(120, Math.min(300, (haciaArriba ? arriba : abajo) - 6))}px`,
+    });
+    ul.classList.toggle('arriba', haciaArriba);
+  }
   const api = {
     el: ul,
     abierta: () => !ul.hidden,
@@ -39,8 +54,8 @@ export function lista(contenedor) {
     },
     mover(d) { if (!items.length) return; activo = (activo + d + items.length) % items.length; api.marcar(); },
     actual: () => items[activo],
-    abrir() { ul.hidden = false; },
-    cerrar() { ul.hidden = true; },
+    abrir() { ul.hidden = false; colocar(); addEventListener('scroll', colocar, true); addEventListener('resize', colocar); },
+    cerrar() { ul.hidden = true; removeEventListener('scroll', colocar, true); removeEventListener('resize', colocar); },
     item: (i) => items[i],
   };
   return api;

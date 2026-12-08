@@ -113,7 +113,7 @@ switch ($accion) {
                 }
                 $art = ['equipo_id' => (int)$e['id'], 'parte' => $parte,
                         'descripcion' => $parte === 'completa' ? "{$e['numero']} (PC completa)" : PARTE_TXT[$parte] . " de {$e['numero']}",
-                        'equipo_afectado_id' => $asociado ? (int)$e['id'] : null, 'pc_estado' => $pcEstado];
+                        'equipo_afectado_id' => (int)$e['id'], 'pc_estado' => $pcEstado];   // una PC o su parte siempre es de esa PC
                 $vistos[$k] = $parte;
                 $k .= $parte;
             }
@@ -168,17 +168,30 @@ switch ($accion) {
             if ($a['mobiliario_id'] && $mob->obtener($a['mobiliario_id'])) {
                 $mob->cambiarEstado($a['mobiliario_id'], $est, (int)$u['id']);
             }
-            if ($est === 'danado' && $a['equipo_id'] && $a['parte'] !== 'completa' && $inv->equipo($a['equipo_id'])) {
+            $repuesta = ($a['pc_estado'] ?? '') === 'ok';   // la PC ya tiene otro en su lugar
+            if ($est === 'danado' && !$repuesta && $a['equipo_id'] && $a['parte'] !== 'completa' && $inv->equipo($a['equipo_id'])) {
                 $inv->lote([$a['equipo_id']], ['perifericos' => [$a['parte'] => 'danado']], (int)$u['id']);
             }
             $que = $est === 'danado' ? 'Reparar o reemplazar' : 'Revisar';
             $texto = "$que {$a['descripcion']}: regresó " . REGRESO_TXT[$est] . " del préstamo a {$p['solicitante']}" . ($obs ? " — $obs" : '');
-            $pcId = $a['equipo_afectado_id'] ?: $a['equipo_id'];
+            $pcId = $repuesta ? null : ($a['equipo_afectado_id'] ?: $a['equipo_id']);
             if ($pcId && $inv->equipo($pcId)) $pend->crear($pcId, mb_substr($texto, 0, 200), null, (int)$u['id'], null, $a['mobiliario_id']);
             else $pend->crear(null, mb_substr($texto, 0, 200), null, (int)$u['id'], $p['laboratorio_id'], $a['mobiliario_id']);
         }
         $pcs = count(array_filter($p['articulos'], static fn($a) => $a['equipo_afectado_id']));
         respuesta($pre, ['mensaje' => 'Préstamo recibido.' . ($avisos ? ' Lo que regresó con detalles quedó en Pendientes.' : ''), 'cambio_inventario' => $avisos > 0 || $pcs > 0]);
+
+    case 'operativa':
+        // Se consiguió otro componente: la PC vuelve a funcionar aunque lo prestado no haya regresado
+        admin_escritura();
+        $d = entrada();
+        $p = $pre->obtener((int)($d['id'] ?? 0));
+        if (!$p) error_out('Ese préstamo ya no existe.', 404);
+        if ($p['devuelto_en'] !== null) error_out('Ese préstamo ya se recibió.', 409);
+        $e = $inv->equipo((int)($d['equipo_id'] ?? 0));
+        if (!$e) error_out('Esa PC ya no existe.', 404);
+        if (!$pre->operativa($p['id'], $e['id'])) error_out("{$e['numero']} ya estaba operativa.", 409);
+        respuesta($pre, ['mensaje' => "{$e['numero']} quedó operativa. El préstamo sigue activo hasta que regrese lo prestado.", 'cambio_inventario' => true]);
 
     case 'eliminar':
         admin_escritura();
