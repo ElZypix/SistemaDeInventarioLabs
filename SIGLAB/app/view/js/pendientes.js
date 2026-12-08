@@ -26,7 +26,7 @@ async function cargar() {
   lista = r.pendientes;
   // Mantiene sincronizado el contador de las tarjetas
   const abiertos = new Map();
-  lista.filter((p) => !p.hecho).forEach((p) => abiertos.set(p.equipo_id, (abiertos.get(p.equipo_id) || 0) + 1));
+  lista.filter((p) => !p.hecho && p.equipo_id).forEach((p) => abiertos.set(p.equipo_id, (abiertos.get(p.equipo_id) || 0) + 1));
   S.equipos.forEach((e) => { e.pendientes = abiertos.get(e.id) || 0; });
   pintar();
 }
@@ -35,7 +35,7 @@ function pintar() {
   const admin = esAdmin();
   const visibles = lista.filter((p) => (labFiltro === 'todos' || p.laboratorio_id === Number(labFiltro))
     && (estadoFiltro === 'todos' || (estadoFiltro === 'abiertos' ? !p.hecho : p.hecho))
-    && (!q || norm(`${p.texto} ${p.responsable || ''} ${p.numero}`).includes(norm(q))));
+    && (!q || norm(`${p.texto} ${p.responsable || ''} ${p.numero || ''} ${p.articulo || ''}`).includes(norm(q))));
   const nAb = lista.filter((p) => !p.hecho).length;
 
   const grupos = S.labs.filter((l) => labFiltro === 'todos' || l.id === Number(labFiltro))
@@ -60,7 +60,9 @@ function pintar() {
         ${g.items.length ? `<ul class="pd-lista">${g.items.map((p) => `
           <li class="pend-item ${p.hecho ? 'hecho' : ''}" data-id="${p.id}">
             <label class="pend-check"><input type="checkbox" ${p.hecho ? 'checked' : ''} ${admin ? '' : 'disabled'}><span class="caja">${icono('check')}</span></label>
-            <button class="pd-pc" data-eq="${p.equipo_id}" title="Ver en el mapa"><i class="punto st-${equipoPorId(p.equipo_id)?.estado || 'azul'}"></i>${esc(p.numero)}</button>
+            ${p.equipo_id
+              ? `<button class="pd-pc" data-eq="${p.equipo_id}" title="Ver en el mapa"><i class="punto st-${equipoPorId(p.equipo_id)?.estado || 'azul'}"></i>${esc(p.numero)}</button>`
+              : `<span class="pd-pc pd-sinpc" title="${p.articulo ? 'Artículo sin PC' : 'Pendiente del laboratorio'}">${icono(p.articulo ? 'caja' : 'mapa', 'sm')}${esc(p.articulo || 'Laboratorio')}</span>`}
             <span class="pend-txt">${esc(p.texto)}${p.responsable ? ` <small>· ${esc(p.responsable)}</small>` : ''}</span>
             <small class="pend-fecha" title="${esc(fechaCorta(p.creado_en))}">${p.hecho ? `hecho ${esc(haceTxt(p.hecho_en))}` : esc(haceTxt(p.creado_en))}</small>
             ${admin ? `<button class="btn sm icon fantasma" data-borrar title="Eliminar">${icono('x', 'sm')}</button>` : ''}
@@ -115,7 +117,8 @@ function nuevo() {
   </div>`);
   const llenar = () => {
     const lab = Number(cuerpo.querySelector('#np-lab').value);
-    cuerpo.querySelector('#np-eq').innerHTML = equiposOrdenados(lab).map((e) => `<option value="${e.id}">${esc(e.numero)}</option>`).join('');
+    cuerpo.querySelector('#np-eq').innerHTML = '<option value="0">— Sin PC (del laboratorio) —</option>' + equiposOrdenados(lab).map((e) => `<option value="${e.id}">${esc(e.numero)}</option>`).join('');
+    cuerpo.querySelector('#np-eq').value = equiposOrdenados(lab)[0]?.id || 0;
   };
   llenar();
   cuerpo.querySelector('#np-lab').addEventListener('change', llenar);
@@ -128,6 +131,7 @@ function nuevo() {
     try {
       await api('ctrl/php/pendientesApi.php?accion=crear', { body: {
         equipo_id: Number(cuerpo.querySelector('#np-eq').value),
+        laboratorio_id: Number(cuerpo.querySelector('#np-lab').value),
         texto: cuerpo.querySelector('#np-txt').value,
         responsable: cuerpo.querySelector('#np-resp').value,
       } });

@@ -10,7 +10,8 @@ final class MobiliarioModelo
 {
     public const ESTADOS = ['bueno', 'regular', 'danado'];
     /** Tipos sugeridos (se pueden agregar otros con "Otro…"). */
-    public const TIPOS_BASE = ['Silla', 'Mesa', 'Escritorio', 'Pizarrón', 'Aire acondicionado', 'Proyector', 'Pantalla de proyección', 'Bote de basura'];
+    public const TIPOS_BASE = ['Silla', 'Mesa', 'Escritorio', 'Pizarrón', 'Aire acondicionado', 'Proyector', 'Pantalla de proyección', 'Bote de basura',
+                               'Cable HDMI', 'Cable Ethernet', 'Cable VGA', 'Cable de corriente', 'Extensión', 'Adaptador', 'Control remoto'];
     /** Tipos que solo pueden estar en una PC a la vez. */
     public const EXCLUSIVOS = ['silla'];
 
@@ -209,6 +210,10 @@ final class MobiliarioModelo
 
     public function eliminar(int $id): void
     {
+        // Sus pendientes se conservan, ligados solo al laboratorio.
+        $this->db->prepare('UPDATE pendientes SET laboratorio_id = (SELECT laboratorio_id FROM mobiliario WHERE id = ?), mobiliario_id = NULL WHERE mobiliario_id = ? AND equipo_id IS NULL')
+                 ->execute([$id, $id]);
+        $this->db->prepare('UPDATE pendientes SET mobiliario_id = NULL WHERE mobiliario_id = ?')->execute([$id]);
         $this->db->prepare('DELETE FROM mobiliario WHERE id = ?')->execute([$id]);
     }
 

@@ -57,7 +57,7 @@ $esAdmin = $u['rol'] === 'admin';
       <button class="nav-item" data-vista="estadisticas"><span data-icono="estadisticas"></span><span>Estadísticas</span></button>
       <button class="nav-item" data-vista="matriz"><span data-icono="matriz"></span><span>Software</span></button>
       <button class="nav-item" data-vista="pendientes"><span data-icono="tareas"></span><span>Pendientes</span></button>
-      <button class="nav-item" data-vista="mobiliario"><span data-icono="silla"></span><span>Mobiliario</span></button>
+      <button class="nav-item" data-vista="mobiliario"><span data-icono="silla"></span><span>Mobiliario y accesorios</span></button>
       <button class="nav-item" data-vista="prestamos"><span data-icono="prestamo"></span><span>Préstamos</span><b class="nav-badge" id="badge-prestamos" hidden></b></button>
       <?php if ($esAdmin): ?>
       <button class="nav-item" data-vista="catalogos"><span data-icono="catalogo"></span><span>Catálogos</span></button>
@@ -162,7 +162,7 @@ $esAdmin = $u['rol'] === 'admin';
 
       <!-- ============ Vista: mobiliario ============ -->
       <section class="vista" id="vista-mobiliario" data-vista="mobiliario">
-        <div class="vista-head"><div><h1>Mobiliario</h1><p>Sillas, mesas y demás muebles de cada laboratorio, y a qué PC están ligados.</p></div></div>
+        <div class="vista-head"><div><h1>Mobiliario y accesorios</h1><p>Sillas, mesas, cables y demás artículos de cada laboratorio, y a qué PC pertenecen.</p></div></div>
         <div id="mobiliario"></div>
       </section>
 

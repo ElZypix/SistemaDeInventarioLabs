@@ -198,7 +198,9 @@ CREATE TABLE `perfil_software` (
 -- -----------------------------------------------------------------------------
 CREATE TABLE `pendientes` (
   `id`           INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `equipo_id`    INT UNSIGNED NOT NULL,
+  `equipo_id`    INT UNSIGNED NULL,
+  `laboratorio_id` INT UNSIGNED NULL,
+  `mobiliario_id`  INT UNSIGNED NULL,
   `texto`        VARCHAR(200) NOT NULL,
   `responsable`  VARCHAR(80) NULL,
   `hecho`        TINYINT(1) NOT NULL DEFAULT 0,
@@ -207,6 +209,9 @@ CREATE TABLE `pendientes` (
   `hecho_en`     DATETIME NULL,
   PRIMARY KEY (`id`),
   KEY `ix_pendientes_equipo` (`equipo_id`, `hecho`),
+  KEY `ix_pendientes_lab` (`laboratorio_id`, `hecho`),
+  KEY `ix_pendientes_mob` (`mobiliario_id`),
+  CONSTRAINT `fk_pend_lab`    FOREIGN KEY (`laboratorio_id`) REFERENCES `laboratorios` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pend_equipo` FOREIGN KEY (`equipo_id`) REFERENCES `equipos` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_pend_usr`    FOREIGN KEY (`creado_por`) REFERENCES `usuarios` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -273,13 +278,19 @@ CREATE TABLE `prestamo_articulos` (
   `mobiliario_id`  INT UNSIGNED NULL,
   `descripcion`    VARCHAR(160) NOT NULL,
   `estado_regreso` VARCHAR(12)  NULL,
+  `equipo_afectado_id` INT UNSIGNED NULL,
+  `pc_estado`      VARCHAR(8)   NULL,
+  `estado_previo`  VARCHAR(8)   NULL,
+  `motivo_previo`  VARCHAR(200) NULL,
   PRIMARY KEY (`id`),
   KEY `ix_part_prest` (`prestamo_id`),
   KEY `ix_part_equipo` (`equipo_id`),
   KEY `ix_part_mob` (`mobiliario_id`),
+  KEY `ix_part_afectado` (`equipo_afectado_id`),
   CONSTRAINT `fk_part_prest` FOREIGN KEY (`prestamo_id`) REFERENCES `prestamos` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_part_eq`    FOREIGN KEY (`equipo_id`) REFERENCES `equipos` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_part_mob`   FOREIGN KEY (`mobiliario_id`) REFERENCES `mobiliario` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_part_mob`   FOREIGN KEY (`mobiliario_id`) REFERENCES `mobiliario` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_part_afect` FOREIGN KEY (`equipo_afectado_id`) REFERENCES `equipos` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

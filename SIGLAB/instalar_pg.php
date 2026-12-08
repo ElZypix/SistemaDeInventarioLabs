@@ -71,6 +71,17 @@ if ($existe) {
         'CREATE INDEX IF NOT EXISTS ix_part_prest ON prestamo_articulos (prestamo_id)',
         'CREATE INDEX IF NOT EXISTS ix_part_equipo ON prestamo_articulos (equipo_id)',
         'CREATE INDEX IF NOT EXISTS ix_part_mob ON prestamo_articulos (mobiliario_id)',
+        // v1.10: pendientes sin PC y PC afectada por un préstamo
+        'ALTER TABLE pendientes ALTER COLUMN equipo_id DROP NOT NULL',
+        'ALTER TABLE pendientes ADD COLUMN IF NOT EXISTS laboratorio_id INTEGER NULL REFERENCES laboratorios (id) ON DELETE CASCADE',
+        'ALTER TABLE pendientes ADD COLUMN IF NOT EXISTS mobiliario_id INTEGER NULL',
+        'CREATE INDEX IF NOT EXISTS ix_pendientes_lab ON pendientes (laboratorio_id, hecho)',
+        'CREATE INDEX IF NOT EXISTS ix_pendientes_mob ON pendientes (mobiliario_id)',
+        'ALTER TABLE prestamo_articulos ADD COLUMN IF NOT EXISTS equipo_afectado_id INTEGER NULL REFERENCES equipos (id) ON DELETE SET NULL',
+        'ALTER TABLE prestamo_articulos ADD COLUMN IF NOT EXISTS pc_estado VARCHAR(8) NULL',
+        'ALTER TABLE prestamo_articulos ADD COLUMN IF NOT EXISTS estado_previo VARCHAR(8) NULL',
+        'ALTER TABLE prestamo_articulos ADD COLUMN IF NOT EXISTS motivo_previo VARCHAR(200) NULL',
+        'CREATE INDEX IF NOT EXISTS ix_part_afectado ON prestamo_articulos (equipo_afectado_id)',
     ];
     foreach ($migraciones as $m) {
         try { $db->exec($m); }

@@ -11,6 +11,10 @@ final class PrestamoModelo
     /** Partes de una PC que se pueden prestar sueltas ('completa' = la PC entera). */
     public const PARTES = ['completa', 'monitor', 'teclado', 'mouse'];
     public const ESTADOS_REGRESO = ['bueno', 'regular', 'danado'];
+    /** Cómo queda la PC mientras algo suyo está prestado: rojo = Fuera de servicio, ambar = Detalle menor. */
+    public const PC_ESTADOS = ['rojo', 'ambar'];
+    /** Así empieza la descripción que SIGLAB pone en la PC mientras hay algo prestado (para saber que la puso él). */
+    public const PREFIJO = 'Prestado';
 
     private PDO $db;
 
@@ -47,6 +51,8 @@ final class PrestamoModelo
                 'mobiliario_id'  => $a['mobiliario_id'] !== null ? (int)$a['mobiliario_id'] : null,
                 'descripcion'    => $a['descripcion'],
                 'estado_regreso' => $a['estado_regreso'],
+                'equipo_afectado_id' => $a['equipo_afectado_id'] !== null ? (int)$a['equipo_afectado_id'] : null,
+                'pc_estado'      => $a['pc_estado'],
             ];
         }
         return array_map(static fn($p) => [
@@ -122,12 +128,23 @@ final class PrestamoModelo
                                 $d['salida'], $d['devolucion_esperada'], $usuarioId]);
             $id = (int)$this->db->lastInsertId();
             if ($id === 0) $id = (int)$this->db->query('SELECT MAX(id) FROM prestamos')->fetchColumn();
-            $ins = $this->db->prepare('INSERT INTO prestamo_articulos (prestamo_id, equipo_id, parte, mobiliario_id, descripcion) VALUES (?, ?, ?, ?, ?)');
+            $ins = $this->db->prepare('INSERT INTO prestamo_articulos (prestamo_id, equipo_id, parte, mobiliario_id, descripcion, equipo_afectado_id, pc_estado, estado_previo, motivo_previo)
+                                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $afectadas = [];
             foreach ($articulos as $a) {
+                // Artículo nuevo ("Otro…"): se da de alta en el inventario (Mobiliario y accesorios).
+                if (!empty($a['nuevo'])) {
+                    $a['mobiliario_id'] = $this->altaArticulo((int)$d['laboratorio_id'], $a['nuevo'], $a['equipo_afectado_id'] ?? null, $usuarioId);
+                }
                 // Se revisa otra vez dentro de la transacción por si alguien lo prestó al mismo tiempo.
-                if ($c = $this->conflicto($a)) throw new DomainException("{$a['descripcion']} ya está prestado a {$c['solicitante']}.");
-                $ins->execute([$id, $a['equipo_id'] ?? null, $a['parte'] ?? null, $a['mobiliario_id'] ?? null, $a['descripcion']]);
+                if (empty($a['nuevo']) && ($c = $this->conflicto($a))) throw new DomainException("{$a['descripcion']} ya está prestado a {$c['solicitante']}.");
+                $eqAf = $a['equipo_afectado_id'] ?? null;
+                [$prev, $motPrev] = $eqAf ? $this->estadoOriginal((int)$eqAf) : [null, null];
+                $ins->execute([$id, $a['equipo_id'] ?? null, $a['parte'] ?? null, $a['mobiliario_id'] ?? null, $a['descripcion'],
+                               $eqAf, $eqAf ? ($a['pc_estado'] ?? 'rojo') : null, $prev, $motPrev]);
+                if ($eqAf) $afectadas[(int)$eqAf] = true;
             }
+            foreach (array_keys($afectadas) as $eq) $this->pintarPC($eq);
             $this->db->commit();
             return $id;
         } catch (Throwable $e) {
@@ -155,6 +172,7 @@ final class PrestamoModelo
                      ->execute([date('Y-m-d H:i:s'), $usuarioId, $obs, $id]);
             $up = $this->db->prepare('UPDATE prestamo_articulos SET estado_regreso = ? WHERE id = ? AND prestamo_id = ?');
             foreach ($estados as $artId => $est) $up->execute([$est, (int)$artId, $id]);
+            $this->liberarPCs(['id' => $id], $estados);
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();
@@ -162,8 +180,108 @@ final class PrestamoModelo
         }
     }
 
+    /** Da de alta un artículo nuevo (p. ej. "Cable HDMI") y lo liga a la PC si pertenece a una. */
+    private function altaArticulo(int $labId, array $n, ?int $equipoId, int $usuarioId): int
+    {
+        $this->db->prepare('INSERT INTO mobiliario (laboratorio_id, tipo, num_inventario, descripcion, estado, actualizado_en, actualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                 ->execute([$labId, $n['tipo'], $n['num_inventario'] ?? null, $n['descripcion'] ?? null, 'bueno', date('Y-m-d H:i:s'), $usuarioId]);
+        $mid = (int)$this->db->lastInsertId() ?: (int)$this->db->query('SELECT MAX(id) FROM mobiliario')->fetchColumn();
+        if ($equipoId) {
+            $this->db->prepare('INSERT INTO mobiliario_equipo (mobiliario_id, equipo_id) VALUES (?, ?)')->execute([$mid, $equipoId]);
+        }
+        return $mid;
+    }
+
+    /** Artículos prestados ahora mismo que afectan a la PC. */
+    private function activosDePC(int $equipoId, int $exceptoPrestamo = 0): array
+    {
+        $st = $this->db->prepare('SELECT a.*, p.solicitante FROM prestamo_articulos a JOIN prestamos p ON p.id = a.prestamo_id
+                                  WHERE a.equipo_afectado_id = ? AND p.devuelto_en IS NULL AND p.id <> ? ORDER BY a.id');
+        $st->execute([$equipoId, $exceptoPrestamo]);
+        return $st->fetchAll();
+    }
+
+    /** Estado que tenía la PC antes de cualquier préstamo (si ya estaba afectada, el que se guardó entonces). */
+    private function estadoOriginal(int $equipoId): array
+    {
+        $ya = $this->activosDePC($equipoId);
+        if ($ya) return [$ya[0]['estado_previo'], $ya[0]['motivo_previo']];
+        $st = $this->db->prepare('SELECT estado_manual, motivo_manual FROM equipos WHERE id = ?');
+        $st->execute([$equipoId]);
+        $e = $st->fetch() ?: ['estado_manual' => null, 'motivo_manual' => null];
+        return [$e['estado_manual'] ?: null, $e['motivo_manual'] ?: null];
+    }
+
+    private function fijarEstadoPC(int $equipoId, ?string $estado, ?string $motivo): void
+    {
+        $this->db->prepare('UPDATE equipos SET estado_manual = ?, motivo_manual = ? WHERE id = ?')
+                 ->execute([$estado, $motivo !== null ? mb_substr($motivo, 0, 200) : null, $equipoId]);
+    }
+
+    /** Pone la PC según lo que tiene prestado: "Prestado a Ana: Cable HDMI · Monitor". */
+    private function pintarPC(int $equipoId): void
+    {
+        $arts = $this->activosDePC($equipoId);
+        if (!$arts) return;
+        $estado = in_array('rojo', array_column($arts, 'pc_estado'), true) ? 'rojo' : 'ambar';
+        $porPersona = [];
+        foreach ($arts as $a) $porPersona[$a['solicitante']][] = preg_replace('/ de PC\S+$| \(PC completa\)$/', '', $a['descripcion']);
+        $partes = [];
+        foreach ($porPersona as $quien => $cosas) $partes[] = "a $quien: " . implode(', ', array_unique($cosas));
+        $this->fijarEstadoPC($equipoId, $estado, self::PREFIJO . ' ' . implode(' · ', $partes));
+    }
+
+    /**
+     * Después de recibir o eliminar un préstamo: cada PC que afectaba queda según lo que regresó
+     * (bueno → su estado anterior; regular → Detalle menor; dañado → Fuera de servicio),
+     * a menos que todavía tenga otras cosas prestadas.
+     * @param array $p  préstamo (antes de borrarlo, si se elimina)
+     * @param array<int,string> $estados  id de artículo => estado de regreso (vacío = como si regresara bien)
+     */
+    public function liberarPCs(array $p, array $estados = []): void
+    {
+        $porPC = [];
+        $st = $this->db->prepare('SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id IS NOT NULL');
+        $st->execute([$p['id']]);
+        foreach ($st->fetchAll() as $a) $porPC[(int)$a['equipo_afectado_id']][] = $a;
+        foreach ($porPC as $eq => $arts) {
+            if ($this->activosDePC($eq, (int)$p['id'])) { $this->pintarPC($eq); continue; }
+            $peor = 'bueno';
+            $nombres = [];
+            foreach ($arts as $a) {
+                $e = $estados[(int)$a['id']] ?? 'bueno';
+                if ($e === 'danado' || ($e === 'regular' && $peor === 'bueno')) $peor = $e;
+                if ($e !== 'bueno') $nombres[] = preg_replace('/ de PC\S+$| \(PC completa\)$/', '', $a['descripcion']);
+            }
+            if ($peor === 'danado') {
+                $this->fijarEstadoPC($eq, 'rojo', 'Regresó dañado del préstamo: ' . implode(', ', $nombres));
+            } elseif ($peor === 'regular') {
+                $this->fijarEstadoPC($eq, 'ambar', 'Regresó con detalles del préstamo: ' . implode(', ', $nombres));
+            } else {
+                // Regresa a como estaba, solo si nadie cambió el estado mientras tanto.
+                $q = $this->db->prepare('SELECT motivo_manual FROM equipos WHERE id = ?');
+                $q->execute([$eq]);
+                if (str_starts_with((string)$q->fetchColumn(), self::PREFIJO)) {
+                    $this->fijarEstadoPC($eq, $arts[0]['estado_previo'] ?: null, $arts[0]['motivo_previo'] ?: null);
+                }
+            }
+        }
+    }
+
+    /** Borra un préstamo registrado por error. Si seguía activo, las PCs regresan a su estado anterior. */
     public function eliminar(int $id): void
     {
-        $this->db->prepare('DELETE FROM prestamos WHERE id = ?')->execute([$id]);
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare('SELECT devuelto_en FROM prestamos WHERE id = ?');
+            $st->execute([$id]);
+            $activo = $st->fetchColumn() === null;
+            if ($activo) $this->liberarPCs(['id' => $id]);
+            $this->db->prepare('DELETE FROM prestamos WHERE id = ?')->execute([$id]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 }

@@ -66,11 +66,17 @@ export async function mostrarPrestamos(ir, recargarDatos) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
+export function iconoDeMob(m) {
+  if (!m) return 'caja';
+  const t = m.tipo.toLocaleLowerCase('es');
+  if (t === 'silla') return 'silla';
+  if (t === 'mesa' || t === 'escritorio') return 'mesa';
+  if (t.startsWith('cable') || t === 'extensión' || t === 'adaptador') return 'cable';
+  return 'caja';
+}
+
 function iconoArt(a) {
-  if (a.mobiliario_id) {
-    const m = S.mobiliario.find((x) => x.id === a.mobiliario_id);
-    return m && (esTipo(m, 'Mesa') || esTipo(m, 'Escritorio')) ? 'mesa' : m && esTipo(m, 'Silla') ? 'silla' : 'caja';
-  }
+  if (a.mobiliario_id) return iconoDeMob(S.mobiliario.find((x) => x.id === a.mobiliario_id));
   return { completa: 'cpu', monitor: 'monitor', teclado: 'teclado', mouse: 'mouse' }[a.parte] || 'cpu';
 }
 
@@ -109,6 +115,13 @@ function pintar() {
           : 'Aún no hay préstamos devueltos.'}</p></div>`}`;
 }
 
+/** Chip del laboratorio: "Desarrollo de Software" / "Telecomunicaciones", cada uno con su color. */
+function etiquetaLab(labId) {
+  const i = S.labs.findIndex((l) => l.id === labId);
+  const l = S.labs[i];
+  return l ? `<span class="pr-lab lab-${i % 2 ? 'b' : 'a'}" title="${esc(l.nombre)}">${icono('mapa', 'sm')}${esc(labCorto(l))}</span>` : '';
+}
+
 function tarjeta(p, admin) {
   const regreso = fechaDe(p.devolucion_esperada);
   const devuelto = !!p.devuelto_en;
@@ -119,7 +132,7 @@ function tarjeta(p, admin) {
     : ven ? `${icono('alerta', 'sm')} Venció ${relativo(regreso)}` : `${icono('reloj', 'sm')} Regresa ${relativo(regreso)}`;
   return `<article class="pr-card ${clase}" data-id="${p.id}">
     <div>
-      <div class="pr-quien"><b>${esc(p.solicitante)}</b><span>${esc(TIPOS[p.tipo_solicitante] || '')}${p.area ? ` · ${esc(p.area)}` : ''}${p.contacto ? ` · ${esc(p.contacto)}` : ''}</span></div>
+      <div class="pr-quien">${labFiltro === 'todos' ? etiquetaLab(p.laboratorio_id) : ''}<b>${esc(p.solicitante)}</b><span>${esc(TIPOS[p.tipo_solicitante] || '')}${p.area ? ` · ${esc(p.area)}` : ''}${p.contacto ? ` · ${esc(p.contacto)}` : ''}</span></div>
       <div class="pr-arts">${p.articulos.map((a) => {
         const st = a.estado_regreso && a.estado_regreso !== 'bueno' ? ESTADOS_MOB[a.estado_regreso] : null;
         return `<button type="button" class="pr-art ${st ? `st-${st.color}` : ''}" data-art-eq="${a.equipo_id || ''}" data-art-mob="${a.mobiliario_id || ''}"
@@ -300,49 +313,90 @@ export function nuevo(preseleccion = null) {
       .map((m) => {
         const pcs = m.equipos.map((id) => equipoPorId(id)?.numero).filter(Boolean);
         return { valor: `m${m.id}`, texto: nombreMob(m), grupo: m.tipo,
-          icono: esTipo(m, 'Silla') ? 'silla' : esTipo(m, 'Mesa') ? 'mesa' : 'caja',
+          icono: iconoDeMob(m),
           sub: [pcs.length ? pcs.join(', ') : '', m.estado !== 'bueno' ? ESTADOS_MOB[m.estado]?.nombre : ''].filter(Boolean).join(' · ') };
       });
     return [...pcs, ...muebles];
   }
   const PARTES_ORDEN = ['completa', 'monitor', 'teclado', 'mouse'];
+  /** PC más reciente de la lista (para proponerla como dueña de un cable, por ejemplo). */
+  const ultimaPC = () => [...sel].reverse().find((s) => s.equipo_id)?.equipo_id || null;
+  const agregado = () => { cbAgregar.set(''); pintarSel(); requestAnimationFrame(() => cbAgregar.foco(true)); };
   const cbAgregar = combobox({
-    placeholder: 'Agregar PC, monitor, silla…', valor: '', opciones,
+    placeholder: 'Agregar PC, monitor, cable, silla…', valor: '', opciones,
+    otro: { texto: 'Otro artículo (no está en la lista)…', placeholder: 'Ej. Cable HDMI, Adaptador VGA', alAgregar: async (t) => {
+      const tipo = t.trim().replace(/\s+/g, ' ');
+      if (!tipo) return null;
+      const pc = ultimaPC();
+      sel.push({ nuevo: { tipo: tipo.charAt(0).toLocaleUpperCase('es') + tipo.slice(1) }, asociado: true, equipo_afectado_id: pc, pc_estado: 'rojo' });
+      agregado();
+      return '';   // cierra el formulario sin elegir nada en el buscador
+    } },
     alElegir: (v) => {
       if (!v) return;
       if (v[0] === 'e') {
         const id = Number(v.slice(1));
         const ya = partesPrestadas(id);
-        sel.push({ equipo_id: id, parte: ya.size ? PARTES_ORDEN.find((x) => x !== 'completa' && !ya.has(x)) : 'completa' });
-      } else sel.push({ mobiliario_id: Number(v.slice(1)) });
-      cbAgregar.set('');
-      pintarSel();
-      requestAnimationFrame(() => cbAgregar.foco(true));
+        sel.push({ equipo_id: id, parte: ya.size ? PARTES_ORDEN.find((x) => x !== 'completa' && !ya.has(x)) : 'completa', asociado: true, pc_estado: 'rojo' });
+      } else {
+        const m = S.mobiliario.find((x) => x.id === Number(v.slice(1)));
+        // Si el artículo ya está ligado a una PC, la casilla va marcada con esa PC.
+        sel.push({ mobiliario_id: m.id, asociado: m.equipos.length > 0, equipo_afectado_id: m.equipos[0] || ultimaPC(), pc_estado: esTipo(m, 'Silla') || esTipo(m, 'Mesa') ? 'ambar' : 'rojo' });
+      }
+      agregado();
     },
   });
   $('#pr-agregar').append(cbAgregar.el);
 
+  /** Casilla "Pertenece a una PC" y cómo queda esa PC mientras está prestado. */
+  function filaPC(s) {
+    const pcFija = !!s.equipo_id;
+    const opcionesPC = equiposOrdenados(lab).map((e) => `<option value="${e.id}" ${e.id === s.equipo_afectado_id ? 'selected' : ''}>${esc(e.numero)}</option>`).join('');
+    return `<div class="pr-sel-pc">
+      <label class="pr-check"><input type="checkbox" data-asoc ${s.asociado ? 'checked' : ''}><span>${pcFija ? 'Afecta a la PC' : 'Pertenece a una PC'}</span></label>
+      ${s.asociado ? `${pcFija ? '' : `<select class="select sm" data-pc><option value="">Elige la PC…</option>${opcionesPC}</select>`}
+        <span class="pr-sel-flecha">→ la PC queda</span>
+        <select class="select sm pr-pcest st-${s.pc_estado === 'ambar' ? 'ambar' : 'rojo'}" data-pcest>
+          <option value="rojo" ${s.pc_estado !== 'ambar' ? 'selected' : ''}>Fuera de servicio</option>
+          <option value="ambar" ${s.pc_estado === 'ambar' ? 'selected' : ''}>Detalle menor</option>
+        </select>`
+      : '<span class="ayuda">Prestado sin asociar a una PC</span>'}
+    </div>`;
+  }
   function pintarSel() {
     $('#pr-sel').innerHTML = sel.map((s, i) => {
-      if (s.mobiliario_id) {
+      let cab;
+      if (s.nuevo) {
+        cab = `<span class="pr-sel-nombre">${icono('mas', 'sm')}${esc(s.nuevo.tipo)} <small class="pr-nuevo">nuevo en el inventario</small></span><span></span>`;
+      } else if (s.mobiliario_id) {
         const m = S.mobiliario.find((x) => x.id === s.mobiliario_id);
-        return `<div class="pr-sel-fila" data-i="${i}"><span class="pr-sel-nombre">${icono(esTipo(m, 'Silla') ? 'silla' : 'caja', 'sm')}${esc(m ? nombreMob(m) : '')}</span><span></span>
-          <button class="btn sm icon fantasma" type="button" data-quitar title="Quitar">${icono('x', 'sm')}</button></div>`;
+        cab = `<span class="pr-sel-nombre">${icono(iconoDeMob(m), 'sm')}${esc(m ? nombreMob(m) : '')}</span><span></span>`;
+      } else {
+        const e = equipoPorId(s.equipo_id);
+        const ya = partesPrestadas(s.equipo_id);
+        cab = `<span class="pr-sel-nombre">${icono('cpu', 'sm')}${esc(e?.numero || '')}</span>
+          <div class="segmentado">${PARTES_ORDEN.map((x) => `<button type="button" data-parte="${x}" class="${s.parte === x ? 'sel' : ''}"
+            ${(x === 'completa' && ya.size) || ya.has(x) ? 'disabled title="Ya está prestado"' : ''}>${x === 'completa' ? 'Completa' : PARTES_TXT[x]}</button>`).join('')}</div>`;
       }
-      const e = equipoPorId(s.equipo_id);
-      const ya = partesPrestadas(s.equipo_id);
-      return `<div class="pr-sel-fila" data-i="${i}"><span class="pr-sel-nombre">${icono('cpu', 'sm')}${esc(e?.numero || '')}</span>
-        <div class="segmentado">${PARTES_ORDEN.map((x) => `<button type="button" data-parte="${x}" class="${s.parte === x ? 'sel' : ''}"
-          ${(x === 'completa' && ya.size) || ya.has(x) ? 'disabled title="Ya está prestado"' : ''}>${x === 'completa' ? 'Completa' : PARTES_TXT[x]}</button>`).join('')}</div>
-        <button class="btn sm icon fantasma" type="button" data-quitar title="Quitar">${icono('x', 'sm')}</button></div>`;
+      return `<div class="pr-sel-item" data-i="${i}">
+        <div class="pr-sel-fila">${cab}<button class="btn sm icon fantasma" type="button" data-quitar title="Quitar">${icono('x', 'sm')}</button></div>
+        ${filaPC(s)}
+      </div>`;
     }).join('');
   }
   $('#pr-sel').addEventListener('click', (e) => {
-    const fila = e.target.closest('.pr-sel-fila'); if (!fila) return;
+    const fila = e.target.closest('.pr-sel-item'); if (!fila) return;
     const i = Number(fila.dataset.i);
     if (e.target.closest('[data-quitar]')) { sel.splice(i, 1); pintarSel(); return; }
     const b = e.target.closest('[data-parte]');
     if (b && !b.disabled) { sel[i].parte = b.dataset.parte; pintarSel(); }
+  });
+  $('#pr-sel').addEventListener('change', (e) => {
+    const fila = e.target.closest('.pr-sel-item'); if (!fila) return;
+    const s = sel[Number(fila.dataset.i)];
+    if (e.target.matches('[data-asoc]')) { s.asociado = e.target.checked; if (s.asociado && !s.equipo_id && !s.equipo_afectado_id) s.equipo_afectado_id = ultimaPC(); pintarSel(); }
+    else if (e.target.matches('[data-pc]')) s.equipo_afectado_id = Number(e.target.value) || null;
+    else if (e.target.matches('[data-pcest]')) { s.pc_estado = e.target.value; e.target.className = `select sm pr-pcest st-${s.pc_estado}`; }
   });
   const pintarLab = () => $('#pr-lab-m').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', Number(b.dataset.lab) === lab));
   $('#pr-lab-m').addEventListener('click', (e) => {
@@ -356,6 +410,8 @@ export function nuevo(preseleccion = null) {
   const ok = pie.querySelector('[data-ok]');
   ok.onclick = () => conCarga(ok, async () => {
     if (!sel.length) { toast('Agrega al menos un artículo.', 'error'); agitar(md.modal); return; }
+    const sinPC = sel.find((s) => s.asociado && !s.equipo_id && !s.equipo_afectado_id);
+    if (sinPC) { toast('Elige a qué PC pertenece cada artículo, o desmarca «Pertenece a una PC».', 'error'); agitar(md.modal); return; }
     try {
       const r = await api('ctrl/php/prestamosApi.php?accion=crear', { body: {
         laboratorio_id: lab, ...leerSolicitante(), devolucion_esperada: regreso.leer(), observaciones: $('#pr-obs').value, articulos: sel,
@@ -363,6 +419,7 @@ export function nuevo(preseleccion = null) {
       md.cerrar();
       pestana = 'activos';
       guardarRespuesta(r);
+      if (r.cambio_inventario) await recargar();
       toast(r.mensaje);
     } catch (err) { toast(err.message, 'error'); agitar(md.modal); }
   });
@@ -397,6 +454,7 @@ function editar(p) {
     try {
       const r = await api('ctrl/php/prestamosApi.php?accion=eliminar', { body: { id: p.id } });
       md.cerrar(); guardarRespuesta(r); toast(r.mensaje);
+      await recargar();
     } catch (err) { toast(err.message, 'error'); }
   };
   const ok = pie.querySelector('[data-ok]');
@@ -418,8 +476,10 @@ function editar(p) {
 function recibir(p) {
   const estados = Object.fromEntries(p.articulos.map((a) => [a.id, 'bueno']));
   const cuerpo = el(`<div style="display:contents">
+    <div class="pr-quien">${etiquetaLab(p.laboratorio_id)}</div>
     <p style="margin:0;color:var(--texto-2)">Lo que prestó <b>${esc(p.solicitante)}</b>. Marca cómo regresó cada cosa:
-      si viene con detalles o dañada se anota en el inventario (y en las PCs queda un pendiente).</p>
+      <b>Bueno</b>: la PC vuelve a como estaba · <b>Regular</b>: queda con detalle menor · <b>Dañado</b>: queda fuera de servicio.
+      Lo que no regrese bien se agrega a <b>Pendientes</b>.</p>
     <div>${p.articulos.map((a) => `<div class="pr-recibir-fila" data-art="${a.id}">
       <span class="pr-sel-nombre">${icono(iconoArt(a), 'sm')}${esc(a.descripcion)}</span>
       <div class="segmentado">${Object.entries(ESTADOS_MOB).map(([k, v]) => `<button type="button" data-v="${k}" class="${k === 'bueno' ? 'sel' : ''}"><i class="punto st-${v.color}"></i>${v.nombre}</button>`).join('')}</div>
