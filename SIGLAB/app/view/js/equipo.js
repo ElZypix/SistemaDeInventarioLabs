@@ -147,7 +147,7 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
   const repuestos = prestado ? prestado.arts.filter((a) => a.repuesto) : [];
   const avisoRepuesto = repuestos.length ? `<div class="aviso-prest repuesto">${icono('prestamo', 'sm')}
     <span><b>${esc(repuestos.map(prestado.nombre).join(', '))}</b> sigue${repuestos.length > 1 ? 'n' : ''} prestado${repuestos.length > 1 ? 's' : ''} a <b>${esc(repuestos[0].p.solicitante)}</b>
-    · regresa ${esc(fechaCorta(repuestos[0].p.devolucion_esperada))}. La PC ya funciona con un reemplazo; el préstamo sigue activo hasta recibirlo.</span></div>` : '';
+    · regresa ${esc(fechaCorta(repuestos[0].p.devolucion_esperada))}. Ya funciona con un reemplazo; al recibirlo, vuelve al estado que tenía antes.</span></div>` : '';
   const avisoPrestamo = avisoRepuesto + (bloqueo ? `<div class="aviso-prest ${vencido(bloqueo.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
     <span>Prestado a <b>${esc(bloqueo.p.solicitante)}</b>: ${esc(bloqueo.arts.map((a) => a.descripcion.replace(/ de \S+$/, '')).join(', '))}</span></div>`
     : prest && prest.arts.some((x) => x.pc_estado !== 'ok') ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}

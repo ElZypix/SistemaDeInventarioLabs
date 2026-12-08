@@ -175,9 +175,9 @@ async function hacerOperativa(p, eqId) {
   const que = p.articulos.filter((a) => a.equipo_afectado_id === eqId && a.pc_estado !== 'ok').map((a) => a.descripcion.replace(/ de \S+$/, '')).join(', ');
   const ok = await confirmar({
     titulo: `¿${e.numero} ya está operativa?`,
-    mensaje: `Úsalo si consiguieron otro ${que.toLowerCase()} para ${e.numero} antes de que regrese lo prestado. `
-      + `La PC vuelve al estado que tenía antes del préstamo y se puede editar normalmente. `
-      + `El préstamo de ${p.solicitante} sigue activo hasta que lo recibas.`,
+    mensaje: `Úsalo si consiguieron otro ${esc(que.toLowerCase())} para ${esc(e.numero)} antes de que regrese lo prestado. `
+      + `${esc(e.numero)} queda <b>Operativa</b>, pero sigue indicando que su ${esc(que.toLowerCase())} está prestado a ${esc(p.solicitante)} (con reemplazo). `
+      + `El préstamo sigue activo; al recibirlo, la PC vuelve al estado que tenía antes.`,
     aceptar: 'Sí, ya está operativa',
   });
   if (!ok) return;

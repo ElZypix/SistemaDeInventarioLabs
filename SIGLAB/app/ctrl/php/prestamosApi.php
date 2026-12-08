@@ -191,7 +191,7 @@ switch ($accion) {
         $e = $inv->equipo((int)($d['equipo_id'] ?? 0));
         if (!$e) error_out('Esa PC ya no existe.', 404);
         if (!$pre->operativa($p['id'], $e['id'])) error_out("{$e['numero']} ya estaba operativa.", 409);
-        respuesta($pre, ['mensaje' => "{$e['numero']} quedó operativa. El préstamo sigue activo hasta que regrese lo prestado.", 'cambio_inventario' => true]);
+        respuesta($pre, ['mensaje' => "{$e['numero']} quedó operativa; sigue marcado lo que tiene prestado hasta que lo recibas.", 'cambio_inventario' => true]);
 
     case 'eliminar':
         admin_escritura();

@@ -197,7 +197,7 @@ final class PrestamoModelo
     {
         $st = $this->db->prepare("SELECT a.*, p.solicitante FROM prestamo_articulos a JOIN prestamos p ON p.id = a.prestamo_id
                                   WHERE a.equipo_afectado_id = ? AND p.devuelto_en IS NULL AND p.id <> ?
-                                    AND a.pc_estado IN ('rojo', 'ambar') ORDER BY a.id");
+                                    AND a.pc_estado IN ('rojo', 'ambar', 'ok') ORDER BY a.id");
         $st->execute([$equipoId, $exceptoPrestamo]);
         return $st->fetchAll();
     }
@@ -224,9 +224,14 @@ final class PrestamoModelo
     {
         $arts = $this->activosDePC($equipoId);
         if (!$arts) return;
-        $estado = in_array('rojo', array_column($arts, 'pc_estado'), true) ? 'rojo' : 'ambar';
+        // La peor marca de lo prestado; si todo ya tiene reemplazo ('ok'), la PC queda Operativa pero sigue indicando el préstamo.
+        $marcas = array_column($arts, 'pc_estado');
+        $estado = in_array('rojo', $marcas, true) ? 'rojo' : (in_array('ambar', $marcas, true) ? 'ambar' : 'verde');
         $porPersona = [];
-        foreach ($arts as $a) $porPersona[$a['solicitante']][] = preg_replace('/ de PC\S+$| \(PC completa\)$/', '', $a['descripcion']);
+        foreach ($arts as $a) {
+            $porPersona[$a['solicitante']][] = preg_replace('/ de PC\S+$| \(PC completa\)$/', '', $a['descripcion'])
+                . ($a['pc_estado'] === 'ok' ? ' (con reemplazo)' : '');
+        }
         $partes = [];
         foreach ($porPersona as $quien => $cosas) $partes[] = "a $quien: " . implode(', ', array_unique($cosas));
         $this->fijarEstadoPC($equipoId, $estado, self::PREFIJO . ' ' . implode(' · ', $partes));
@@ -242,9 +247,8 @@ final class PrestamoModelo
     public function liberarPCs(array $p, array $estados = []): void
     {
         $porPC = [];
-        // Las PCs que ya se dejaron operativas (pc_estado = 'ok') no cambian al recibir.
         $st = $this->db->prepare("SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id IS NOT NULL
-                                  AND pc_estado IN ('rojo', 'ambar')");
+                                  AND pc_estado IN ('rojo', 'ambar', 'ok')");
         $st->execute([$p['id']]);
         foreach ($st->fetchAll() as $a) $porPC[(int)$a['equipo_afectado_id']][] = $a;
         foreach ($porPC as $eq => $arts) {
@@ -252,7 +256,8 @@ final class PrestamoModelo
             $peor = 'bueno';
             $nombres = [];
             foreach ($arts as $a) {
-                $e = $estados[(int)$a['id']] ?? 'bueno';
+                // Lo que ya tenía reemplazo no cambia la PC aunque regrese mal (el pendiente va al laboratorio).
+                $e = $a['pc_estado'] === 'ok' ? 'bueno' : ($estados[(int)$a['id']] ?? 'bueno');
                 if ($e === 'danado' || ($e === 'regular' && $peor === 'bueno')) $peor = $e;
                 if ($e !== 'bueno') $nombres[] = preg_replace('/ de PC\S+$| \(PC completa\)$/', '', $a['descripcion']);
             }
@@ -293,8 +298,8 @@ final class PrestamoModelo
     }
 
     /**
-     * Encontraron con qué reponer lo prestado: la PC vuelve a estar operativa (a su estado de antes)
-     * aunque el préstamo siga activo. Si otra persona tiene algo más de esa PC, sigue marcada por eso.
+     * Encontraron con qué reponer lo prestado: la PC queda Operativa ("Prestado a X: Cable HDMI (con reemplazo)")
+     * aunque el préstamo siga activo. Al recibirlo vuelve a su estado de antes.
      */
     public function operativa(int $prestamoId, int $equipoId): bool
     {
@@ -307,15 +312,8 @@ final class PrestamoModelo
             if (!$arts) { $this->db->rollBack(); return false; }
             $this->db->prepare("UPDATE prestamo_articulos SET pc_estado = 'ok' WHERE prestamo_id = ? AND equipo_afectado_id = ?
                                 AND pc_estado IN ('rojo', 'ambar')")->execute([$prestamoId, $equipoId]);
-            if ($this->activosDePC($equipoId)) {
-                $this->pintarPC($equipoId);
-            } else {
-                $q = $this->db->prepare('SELECT motivo_manual FROM equipos WHERE id = ?');
-                $q->execute([$equipoId]);
-                if (str_starts_with((string)$q->fetchColumn(), self::PREFIJO)) {
-                    $this->fijarEstadoPC($equipoId, $arts[0]['estado_previo'] ?: null, $arts[0]['motivo_previo'] ?: null);
-                }
-            }
+            // Queda Operativa, pero sigue diciendo qué tiene prestado y a quién.
+            $this->pintarPC($equipoId);
             $this->db->commit();
             return true;
         } catch (Throwable $e) {
