@@ -922,6 +922,7 @@ button.mob-estado:hover { background: color-mix(in srgb, var(--st) 20%, transpar
 .estado-bloq.st-rojo { --st-c: var(--rojo); }
 .estado-bloq.st-ambar { --st-c: var(--ambar); }
 .estado-bloq.st-azul { --st-c: var(--azul); }
+.estado-bloq.st-verde { --st-c: var(--verde); }
 .estado-bloq .punto { margin-top: 5px; }
 .estado-bloq > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .estado-bloq b { color: var(--st-c); }

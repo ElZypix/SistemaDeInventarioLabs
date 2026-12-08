@@ -119,8 +119,8 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
   const estadoHtml = bloqueo ? `
     <input type="checkbox" id="eq-manual" hidden ${d.estado_manual ? 'checked' : ''}>
     <div class="estado-chips" id="eq-chips" hidden></div>
-    <div class="estado-bloq st-${d.estado_manual || 'rojo'}"><i class="punto st-${d.estado_manual || 'rojo'}"></i>
-      <div><b>${esc(ESTADOS[d.estado_manual]?.nombre || 'Fuera de servicio')}</b><span>${esc(d.motivo_manual || '')}</span>
+    <div class="estado-bloq st-${d.estado_manual || 'verde'}"><i class="punto st-${d.estado_manual || 'verde'}"></i>
+      <div><b>${esc(ESTADOS[d.estado_manual]?.nombre || 'Automático')}</b><span>${esc(d.motivo_manual || '')}</span>
       <small>${icono('candado', 'sm')} Mientras esté prestado, esto solo se cambia desde <a href="#" id="eq-ir-prest">Préstamos</a>.</small></div></div>
     <div class="colapsable" id="eq-col" hidden><div><input class="input" id="eq-motivo" value="${esc(d.motivo_manual || '')}" disabled></div></div>` : `
     <input type="checkbox" id="eq-manual" hidden ${d.estado_manual ? 'checked' : ''}>
@@ -148,7 +148,8 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
   const avisoRepuesto = repuestos.length ? `<div class="aviso-prest repuesto">${icono('prestamo', 'sm')}
     <span><b>${esc(repuestos.map(prestado.nombre).join(', '))}</b> sigue${repuestos.length > 1 ? 'n' : ''} prestado${repuestos.length > 1 ? 's' : ''} a <b>${esc(repuestos[0].p.solicitante)}</b>
     · regresa ${esc(fechaCorta(repuestos[0].p.devolucion_esperada))}. Ya funciona con un reemplazo; al recibirlo, vuelve al estado que tenía antes.</span></div>` : '';
-  const avisoPrestamo = avisoRepuesto + (bloqueo ? `<div class="aviso-prest ${vencido(bloqueo.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
+  const soloRepuesto = repuestos.length && bloqueo && bloqueo.arts.every((a) => a.pc_estado === 'ok');
+  const avisoPrestamo = soloRepuesto ? avisoRepuesto : (bloqueo ? `<div class="aviso-prest ${vencido(bloqueo.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
     <span>Prestado a <b>${esc(bloqueo.p.solicitante)}</b>: ${esc(bloqueo.arts.map((a) => a.descripcion.replace(/ de \S+$/, '')).join(', '))}</span></div>`
     : prest && prest.arts.some((x) => x.pc_estado !== 'ok') ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
     <span>Prestado a <b>${esc(prest.p.solicitante)}</b>: ${esc(prest.arts.map((a) => PARTES_TXT[a.parte] || a.descripcion).join(', '))}

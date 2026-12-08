@@ -67,10 +67,11 @@ export const prestamoDeEquipo = (eqId) => {
 export function bloqueoDeEquipo(eqId) {
   const arts = [];
   for (const p of S.prestamos) for (const a of p.articulos) {
-    if (a.equipo_afectado_id === eqId && (a.pc_estado === 'rojo' || a.pc_estado === 'ambar')) arts.push({ ...a, p });
+    if (a.equipo_afectado_id === eqId && ['rojo', 'ambar', 'ok'].includes(a.pc_estado)) arts.push({ ...a, p });
   }
   if (!arts.length) return null;
-  const partes = new Set(arts.flatMap((a) => (a.parte === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : a.parte ? [a.parte] : [])));
+  const partes = new Set(arts.filter((a) => a.pc_estado !== 'ok')
+    .flatMap((a) => (a.parte === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : a.parte ? [a.parte] : [])));
   return { arts, partes, p: arts[0].p };
 }
 /**

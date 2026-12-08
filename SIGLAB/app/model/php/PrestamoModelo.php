@@ -283,15 +283,17 @@ final class PrestamoModelo
     public function bloqueos(): array
     {
         $out = [];
-        $q = $this->db->query("SELECT a.equipo_afectado_id AS eq, a.parte, p.solicitante FROM prestamo_articulos a
+        // También las que ya están operativas con un reemplazo: su estado sigue diciendo qué tienen prestado.
+        $q = $this->db->query("SELECT a.equipo_afectado_id AS eq, a.parte, a.pc_estado, p.solicitante FROM prestamo_articulos a
                                JOIN prestamos p ON p.id = a.prestamo_id
-                               WHERE p.devuelto_en IS NULL AND a.equipo_afectado_id IS NOT NULL AND a.pc_estado IN ('rojo', 'ambar')");
+                               WHERE p.devuelto_en IS NULL AND a.equipo_afectado_id IS NOT NULL AND a.pc_estado IN ('rojo', 'ambar', 'ok')");
         foreach ($q->fetchAll() as $r) {
             $id = (int)$r['eq'];
             $out[$id]['solicitante'] = $r['solicitante'];
             $out[$id]['partes'] ??= [];
             // PC completa: todos sus periféricos quedan bloqueados
-            $partes = $r['parte'] === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : ($r['parte'] ? [$r['parte']] : []);
+            // Lo que ya tiene reemplazo sí se puede editar (es otro monitor, otro mouse…)
+            $partes = $r['pc_estado'] === 'ok' ? [] : ($r['parte'] === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : ($r['parte'] ? [$r['parte']] : []));
             $out[$id]['partes'] = array_values(array_unique([...$out[$id]['partes'], ...$partes]));
         }
         return $out;
