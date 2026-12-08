@@ -9,7 +9,7 @@ import {
   soPorId, swPorId, compPorId, textoDisco, lugarPorId, equipoPorId, equiposLab, lugaresLab, labPorId, ubicacionTxt, pasaFiltros, hayFiltros,
   diasDesde, haceTxt, fechaCorta,
   ESTADOS_MOB, mobDeEquipo, nombreMob,
-  prestamoDeEquipo, vencido, PARTES_TXT,
+  prestamoDeEquipo, prestadoDeEquipo, vencido, PARTES_TXT,
 } from './estado.js';
 import { abrirEquipo, abrirLote, abrirCopiar } from './equipo.js';
 import { contar, ondaColor, pulso, confeti } from './animaciones.js';
@@ -340,10 +340,10 @@ export function aplicarFiltros() {
 /* ---------- Tarjeta de PC ---------- */
 /** Ícono en la tarjeta si la PC (o una parte) está prestada. */
 function prestTarjeta(e) {
-  const x = prestamoDeEquipo(e.id);
+  const x = prestadoDeEquipo(e.id);
   if (!x) return '';
-  const que = x.arts.map((a) => PARTES_TXT[a.parte] || '').join(', ');
-  return `<span class="pc-prest ${vencido(x.p) ? 'vencido' : ''}" title="${esc(`${que} prestado a ${x.p.solicitante}${vencido(x.p) ? ' (vencido)' : ''}`)}">${icono('prestamo')}</span>`;
+  const tit = `Prestado: ${x.texto}${x.vencido ? ' (vencido)' : ''}${x.todoRepuesto ? ' — la PC ya funciona con un reemplazo' : ''}`;
+  return `<span class="pc-prest ${x.vencido ? 'vencido' : ''} ${x.todoRepuesto ? 'repuesto' : ''}" title="${esc(tit)}">${icono('prestamo')}</span>`;
 }
 
 /** Aviso en la tarjeta si su silla o mesa está dañada. */
@@ -683,7 +683,7 @@ function mostrarTip(pcEl) {
       ${e.estado_desde ? `<dt>Desde</dt><dd>${esc(fechaCorta(e.estado_desde))} (${haceTxt(e.estado_desde)})</dd>` : ''}
       ${e.pendientes ? `<dt>Pendientes</dt><dd>${e.pendientes} sin completar</dd>` : ''}
       ${mobTip(e)}
-      ${(() => { const x = prestamoDeEquipo(e.id); return x ? `<dt>Prestado</dt><dd>${esc(x.arts.map((a) => PARTES_TXT[a.parte]).join(', '))} a ${esc(x.p.solicitante)}${vencido(x.p) ? ' · <b class="tp-mob st-rojo">vencido</b>' : ''}</dd>` : ''; })()}
+      ${(() => { const x = prestadoDeEquipo(e.id); return x ? `<dt>Prestado</dt><dd>${esc(x.texto)}${x.vencido ? ' · <b class="tp-mob st-rojo">vencido</b>' : ''}${x.todoRepuesto ? ' · <span class="tp-mob">PC ya operativa</span>' : ''}</dd>` : ''; })()}
     </dl>
     ${specsTip(e)}
     ${e.estado_manual && e.motivo_manual ? `<div class="tp-motivo">${icono('candado', 'sm')} ${esc(e.motivo_manual)}</div>` : ''}`;

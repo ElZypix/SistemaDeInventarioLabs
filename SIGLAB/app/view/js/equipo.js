@@ -6,7 +6,7 @@ import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js
 import {
   S, ESTADOS, PERIFERICOS, PER_ESTADOS, FAMILIAS, esAdmin, estadoAuto,
   soPorId, labPorId, lugarPorId, equipoPorId, equiposLab, lugaresLab, actualizarEquipos, ubicacionTxt, norm,
-  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo, prestamoDeEquipo, bloqueoDeEquipo, vencido, PARTES_TXT,
+  fechaCorta, equiposOrdenados, resumenSpecs, ESTADOS_MOB, esTipo, mobDeEquipo, prestamoDeEquipo, prestadoDeEquipo, bloqueoDeEquipo, vencido, PARTES_TXT,
 } from './estado.js';
 import { editorSpecs } from './specs.js';
 import { animarPeriferico } from './animaciones.js';
@@ -143,11 +143,16 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
 
   // ¿Está prestada (completa o alguna parte)?
   const prest = nuevo ? null : prestamoDeEquipo(equipo.id);
-  const avisoPrestamo = bloqueo && !prest ? `<div class="aviso-prest ${vencido(bloqueo.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
+  const prestado = nuevo ? null : prestadoDeEquipo(equipo.id);
+  const repuestos = prestado ? prestado.arts.filter((a) => a.repuesto) : [];
+  const avisoRepuesto = repuestos.length ? `<div class="aviso-prest repuesto">${icono('prestamo', 'sm')}
+    <span><b>${esc(repuestos.map(prestado.nombre).join(', '))}</b> sigue${repuestos.length > 1 ? 'n' : ''} prestado${repuestos.length > 1 ? 's' : ''} a <b>${esc(repuestos[0].p.solicitante)}</b>
+    · regresa ${esc(fechaCorta(repuestos[0].p.devolucion_esperada))}. La PC ya funciona con un reemplazo; el préstamo sigue activo hasta recibirlo.</span></div>` : '';
+  const avisoPrestamo = avisoRepuesto + (bloqueo ? `<div class="aviso-prest ${vencido(bloqueo.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
     <span>Prestado a <b>${esc(bloqueo.p.solicitante)}</b>: ${esc(bloqueo.arts.map((a) => a.descripcion.replace(/ de \S+$/, '')).join(', '))}</span></div>`
-    : prest ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
+    : prest && prest.arts.some((x) => x.pc_estado !== 'ok') ? `<div class="aviso-prest ${vencido(prest.p) ? 'vencido' : ''}">${icono('prestamo', 'sm')}
     <span>Prestado a <b>${esc(prest.p.solicitante)}</b>: ${esc(prest.arts.map((a) => PARTES_TXT[a.parte] || a.descripcion).join(', '))}
-    · ${vencido(prest.p) ? 'venció' : 'regresa'} ${esc(fechaCorta(prest.p.devolucion_esperada))}, ${esc(prest.p.devolucion_esperada.slice(11, 16))}</span></div>` : '';
+    · ${vencido(prest.p) ? 'venció' : 'regresa'} ${esc(fechaCorta(prest.p.devolucion_esperada))}, ${esc(prest.p.devolucion_esperada.slice(11, 16))}</span></div>` : '');
   const cuerpo = el(`<div class="ficha">
     ${avisoPrestamo}
     <div class="ficha-fila"><span class="ficha-lbl">Periféricos</span>
