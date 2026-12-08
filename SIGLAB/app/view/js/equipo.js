@@ -113,15 +113,21 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
         <span class="ayuda" id="eq-lab-ayuda">${admin ? 'Para moverla dentro del laboratorio, arrástrala en el mapa.' : ''}</span></div>`}
     </div>`;
 
-  // Con algo prestado, el estado y lo prestado se cambian solo desde Préstamos.
+  // Con algo prestado: el estado se elige aquí mismo, pero la descripción ("Prestado a X: …") se escribe sola.
   const bloqueo = nuevo ? null : bloqueoDeEquipo(equipo.id);
+  function bloqHtml() {
+    const actual = d.estado_manual === 'verde' || !d.estado_manual ? 'ok' : d.estado_manual;
+    const MARCAS = [['ok', 'verde', 'Operativa'], ['ambar', 'ambar', 'Detalle menor'], ['rojo', 'rojo', 'Fuera de servicio'], ['azul', 'azul', 'En revisión']];
+    return `<div class="estado-chips">${MARCAS.map(([v, c, t]) => `<button type="button" class="estado-chip st-${c} ${actual === v ? 'sel' : ''}" data-marca="${v}" ${dis}><i class="punto st-${c}"></i>${t}</button>`).join('')}</div>
+      <div class="estado-bloq st-${d.estado_manual || 'verde'}">
+        <div><span>${esc(d.motivo_manual || '')}</span>
+        <small>${icono('candado', 'sm')} La descripción se escribe sola mientras esté prestado.</small></div></div>`;
+  }
   // Estado: un clic. "Automático" lo calcula con los periféricos; el motivo es opcional.
   const estadoHtml = bloqueo ? `
     <input type="checkbox" id="eq-manual" hidden ${d.estado_manual ? 'checked' : ''}>
     <div class="estado-chips" id="eq-chips" hidden></div>
-    <div class="estado-bloq st-${d.estado_manual || 'verde'}"><i class="punto st-${d.estado_manual || 'verde'}"></i>
-      <div><b>${esc(ESTADOS[d.estado_manual]?.nombre || 'Automático')}</b><span>${esc(d.motivo_manual || '')}</span>
-      <small>${icono('candado', 'sm')} Mientras esté prestado, esto solo se cambia desde <a href="#" id="eq-ir-prest">Préstamos</a>.</small></div></div>
+    <div id="eq-bloq">${bloqHtml()}</div>
     <div class="colapsable" id="eq-col" hidden><div><input class="input" id="eq-motivo" value="${esc(d.motivo_manual || '')}" disabled></div></div>` : `
     <input type="checkbox" id="eq-manual" hidden ${d.estado_manual ? 'checked' : ''}>
     <div class="estado-chips" id="eq-chips">
@@ -265,7 +271,25 @@ export function abrirEquipo(equipo, { lugarId = null } = {}) {
     pintarEstado();
   }
   $('#eq-chips').addEventListener('click', (e) => { const b = e.target.closest('.estado-chip'); if (b && !b.disabled) fijarEstado(b.dataset.v); });
-  $('#eq-ir-prest')?.addEventListener('click', (e) => { e.preventDefault(); m.cerrar(); document.querySelector('.nav-item[data-vista=prestamos]')?.click(); });
+  $('#eq-bloq')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-marca]');
+    if (!b || b.disabled || b.classList.contains('sel')) return;
+    $('#eq-bloq').querySelectorAll('[data-marca]').forEach((x) => { x.disabled = true; });
+    try {
+      const r = await api('ctrl/php/prestamosApi.php?accion=marcarPC', { body: { equipo_id: equipo.id, marca: b.dataset.marca } });
+      d.estado_manual = r.equipo.estado_manual;
+      d.motivo_manual = r.equipo.motivo_manual;
+      $('#eq-motivo').value = d.motivo_manual || '';
+      actualizarEquipos([r.equipo]);
+      S.prestamos = r.prestamos.filter((p) => !p.devuelto_en);
+      document.dispatchEvent(new CustomEvent('prestamos-cambio'));
+      $('#eq-bloq').innerHTML = bloqHtml();
+      pintarEstado();
+    } catch (err) {
+      toast(err.message, 'error');
+      $('#eq-bloq').innerHTML = bloqHtml();
+    }
+  });
   if (admin && !bloqueo) {
     // La pastilla del encabezado abre un menú rápido de estados
     const pill = m.modal.querySelector('#eq-pill');

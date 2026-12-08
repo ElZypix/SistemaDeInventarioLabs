@@ -67,7 +67,7 @@ export const prestamoDeEquipo = (eqId) => {
 export function bloqueoDeEquipo(eqId) {
   const arts = [];
   for (const p of S.prestamos) for (const a of p.articulos) {
-    if (a.equipo_afectado_id === eqId && ['rojo', 'ambar', 'ok'].includes(a.pc_estado)) arts.push({ ...a, p });
+    if (a.equipo_afectado_id === eqId && ['rojo', 'ambar', 'azul', 'ok'].includes(a.pc_estado)) arts.push({ ...a, p });
   }
   if (!arts.length) return null;
   const partes = new Set(arts.filter((a) => a.pc_estado !== 'ok')

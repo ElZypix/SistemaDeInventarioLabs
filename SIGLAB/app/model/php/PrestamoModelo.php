@@ -13,6 +13,8 @@ final class PrestamoModelo
     public const ESTADOS_REGRESO = ['bueno', 'regular', 'danado'];
     /** Cómo queda la PC mientras algo suyo está prestado: rojo = Fuera de servicio, ambar = Detalle menor. */
     public const PC_ESTADOS = ['rojo', 'ambar'];
+    /** Cómo puede quedar una PC mientras tiene algo prestado ('ok' = Operativa, con reemplazo). */
+    public const MARCAS = ['rojo', 'ambar', 'azul', 'ok'];
     /** Así empieza la descripción que SIGLAB pone en la PC mientras hay algo prestado (para saber que la puso él). */
     public const PREFIJO = 'Prestado';
 
@@ -197,7 +199,7 @@ final class PrestamoModelo
     {
         $st = $this->db->prepare("SELECT a.*, p.solicitante FROM prestamo_articulos a JOIN prestamos p ON p.id = a.prestamo_id
                                   WHERE a.equipo_afectado_id = ? AND p.devuelto_en IS NULL AND p.id <> ?
-                                    AND a.pc_estado IN ('rojo', 'ambar', 'ok') ORDER BY a.id");
+                                    AND a.pc_estado IN ('rojo', 'ambar', 'azul', 'ok') ORDER BY a.id");
         $st->execute([$equipoId, $exceptoPrestamo]);
         return $st->fetchAll();
     }
@@ -226,7 +228,8 @@ final class PrestamoModelo
         if (!$arts) return;
         // La peor marca de lo prestado; si todo ya tiene reemplazo ('ok'), la PC queda Operativa pero sigue indicando el préstamo.
         $marcas = array_column($arts, 'pc_estado');
-        $estado = in_array('rojo', $marcas, true) ? 'rojo' : (in_array('ambar', $marcas, true) ? 'ambar' : 'verde');
+        $estado = 'verde';
+        foreach (['rojo', 'ambar', 'azul'] as $m) if (in_array($m, $marcas, true)) { $estado = $m; break; }
         $porPersona = [];
         foreach ($arts as $a) {
             $porPersona[$a['solicitante']][] = preg_replace('/ de PC\S+$| \(PC completa\)$/', '', $a['descripcion'])
@@ -248,7 +251,7 @@ final class PrestamoModelo
     {
         $porPC = [];
         $st = $this->db->prepare("SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id IS NOT NULL
-                                  AND pc_estado IN ('rojo', 'ambar', 'ok')");
+                                  AND pc_estado IN ('rojo', 'ambar', 'azul', 'ok')");
         $st->execute([$p['id']]);
         foreach ($st->fetchAll() as $a) $porPC[(int)$a['equipo_afectado_id']][] = $a;
         foreach ($porPC as $eq => $arts) {
@@ -286,7 +289,7 @@ final class PrestamoModelo
         // También las que ya están operativas con un reemplazo: su estado sigue diciendo qué tienen prestado.
         $q = $this->db->query("SELECT a.equipo_afectado_id AS eq, a.parte, a.pc_estado, p.solicitante FROM prestamo_articulos a
                                JOIN prestamos p ON p.id = a.prestamo_id
-                               WHERE p.devuelto_en IS NULL AND a.equipo_afectado_id IS NOT NULL AND a.pc_estado IN ('rojo', 'ambar', 'ok')");
+                               WHERE p.devuelto_en IS NULL AND a.equipo_afectado_id IS NOT NULL AND a.pc_estado IN ('rojo', 'ambar', 'azul', 'ok')");
         foreach ($q->fetchAll() as $r) {
             $id = (int)$r['eq'];
             $out[$id]['solicitante'] = $r['solicitante'];
@@ -308,13 +311,36 @@ final class PrestamoModelo
         $this->db->beginTransaction();
         try {
             $st = $this->db->prepare("SELECT * FROM prestamo_articulos WHERE prestamo_id = ? AND equipo_afectado_id = ?
-                                      AND pc_estado IN ('rojo', 'ambar') ORDER BY id");
+                                      AND pc_estado IN ('rojo', 'ambar', 'azul') ORDER BY id");
             $st->execute([$prestamoId, $equipoId]);
             $arts = $st->fetchAll();
             if (!$arts) { $this->db->rollBack(); return false; }
             $this->db->prepare("UPDATE prestamo_articulos SET pc_estado = 'ok' WHERE prestamo_id = ? AND equipo_afectado_id = ?
-                                AND pc_estado IN ('rojo', 'ambar')")->execute([$prestamoId, $equipoId]);
+                                AND pc_estado IN ('rojo', 'ambar', 'azul')")->execute([$prestamoId, $equipoId]);
             // Queda Operativa, pero sigue diciendo qué tiene prestado y a quién.
+            $this->pintarPC($equipoId);
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Cambia cómo está la PC mientras tiene algo prestado (Operativa, Detalle menor, Fuera de servicio, En revisión).
+     * La descripción ("Prestado a X: …") se sigue escribiendo sola.
+     */
+    public function marcarPC(int $equipoId, string $marca): bool
+    {
+        if (!in_array($marca, self::MARCAS, true)) return false;
+        $this->db->beginTransaction();
+        try {
+            $st = $this->db->prepare("UPDATE prestamo_articulos SET pc_estado = ? WHERE equipo_afectado_id = ?
+                                      AND pc_estado IN ('rojo', 'ambar', 'azul', 'ok')
+                                      AND prestamo_id IN (SELECT id FROM prestamos WHERE devuelto_en IS NULL)");
+            $st->execute([$marca, $equipoId]);
+            if (!$this->activosDePC($equipoId)) { $this->db->rollBack(); return false; }
             $this->pintarPC($equipoId);
             $this->db->commit();
             return true;

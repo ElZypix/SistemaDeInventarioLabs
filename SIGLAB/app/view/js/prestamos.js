@@ -161,7 +161,7 @@ function tarjeta(p, admin) {
 function botonesOperativa(p) {
   const pcs = new Map();
   for (const a of p.articulos) {
-    if (!a.equipo_afectado_id || a.parte === 'completa' || (a.pc_estado !== 'rojo' && a.pc_estado !== 'ambar')) continue;
+    if (!a.equipo_afectado_id || a.parte === 'completa' || !['rojo', 'ambar', 'azul'].includes(a.pc_estado)) continue;
     const e = equipoPorId(a.equipo_afectado_id);
     if (e) pcs.set(e.id, e);
   }
