@@ -60,6 +60,34 @@ export const prestamoDeEquipo = (eqId) => {
   }
   return null;
 };
+/**
+ * Lo que tiene prestado una PC y la deja Fuera de servicio / con Detalle menor (incluye cables y accesorios suyos).
+ * Mientras exista, su estado y lo prestado solo se cambian desde Préstamos.
+ */
+export function bloqueoDeEquipo(eqId) {
+  const arts = [];
+  for (const p of S.prestamos) for (const a of p.articulos) {
+    if (a.equipo_afectado_id === eqId && ['rojo', 'ambar', 'azul', 'ok'].includes(a.pc_estado)) arts.push({ ...a, p });
+  }
+  if (!arts.length) return null;
+  const partes = new Set(arts.filter((a) => a.pc_estado !== 'ok')
+    .flatMap((a) => (a.parte === 'completa' ? ['monitor', 'teclado', 'mouse', 'cpu'] : a.parte ? [a.parte] : [])));
+  return { arts, partes, p: arts[0].p };
+}
+/**
+ * Todo lo que está prestado de una PC: sus partes y lo que le pertenece (cables, accesorios),
+ * incluso si la PC ya se dejó operativa con un reemplazo (a.repuesto = true).
+ */
+export function prestadoDeEquipo(eqId) {
+  const arts = [];
+  for (const p of S.prestamos) for (const a of p.articulos) {
+    if (a.equipo_id === eqId || a.equipo_afectado_id === eqId) arts.push({ ...a, p, repuesto: a.pc_estado === 'ok' });
+  }
+  if (!arts.length) return null;
+  const nombre = (a) => (a.parte && a.parte !== 'completa' ? PARTES_TXT[a.parte] : a.parte === 'completa' ? 'PC completa' : a.descripcion.replace(/ de \S+$/, ''));
+  const texto = arts.map((a) => `${nombre(a)} a ${a.p.solicitante}`).join(' · ');
+  return { arts, texto, nombre, vencido: arts.some((a) => vencido(a.p)), todoRepuesto: arts.every((a) => a.repuesto) };
+}
 export const prestamoDeMob = (id) => S.prestamos.find((p) => p.articulos.some((a) => a.mobiliario_id === id)) || null;
 export const PARTES_TXT = { completa: 'PC completa', monitor: 'Monitor', teclado: 'Teclado', mouse: 'Mouse' };
 

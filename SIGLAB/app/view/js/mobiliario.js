@@ -114,12 +114,13 @@ function iconoTipo(t) {
   const k = t.toLocaleLowerCase('es');
   if (k === 'silla') return 'silla';
   if (k === 'mesa' || k === 'escritorio') return 'mesa';
+  if (k.startsWith('cable') || k === 'extensión' || k === 'adaptador') return 'cable';
   return 'caja';
 }
 
 function tablaGrupo(g, admin) {
   const ambos = labFiltro === 'todos';
-  const conPC = g.items.some((m) => m.equipos.length) || ['silla', 'mesa'].includes(g.tipo.toLocaleLowerCase('es'));
+  const conPC = g.items.some((m) => m.equipos.length) || ['silla', 'mesa'].includes(g.tipo.toLocaleLowerCase('es')) || g.tipo.toLocaleLowerCase('es').startsWith('cable');
   return `<section class="panel mob-grupo">
     <div class="panel-head"><h3>${icono(iconoTipo(g.tipo), 'sm')} ${esc(g.tipo)}</h3><span class="badge">${g.items.length}</span></div>
     <div class="tabla-wrap"><table class="tabla mob-tabla">
