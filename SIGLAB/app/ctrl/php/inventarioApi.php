@@ -235,6 +235,50 @@ switch ($accion) {
         $aj->guardar('firma_vobo_cargo', texto((string)($d['cargo'] ?? ''), 90) ?: null);
         json_out(['ok' => true, 'ajustes' => $aj->todos()]);
 
+    /* ---------- Laboratorios: agregar, renombrar, ordenar, eliminar ---------- */
+    case 'laboratorios':
+        requerir_admin(usuario_actual());
+        json_out(['ok' => true, 'laboratorios' => $inv->laboratoriosUso()]);
+
+    case 'guardarLab':
+        admin_escritura();
+        $d = entrada();
+        $id = (int)($d['id'] ?? 0);
+        $nombre = preg_replace('/\s+/u', ' ', trim((string)($d['nombre'] ?? '')));
+        $clave = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($d['clave'] ?? '')));
+        if (mb_strlen($nombre) < 3) error_out('Escribe el nombre del laboratorio.');
+        if (mb_strlen($nombre) > 120) error_out('El nombre es demasiado largo (máximo 120 caracteres).');
+        if (strlen($clave) > 10) error_out('La clave corta puede tener máximo 10 letras o números.');
+        if ($id && !$inv->laboratorio($id)) error_out('Ese laboratorio ya no existe.', 404);
+        if ($inv->nombreLabUsado($nombre, $id)) error_out('Ya hay un laboratorio con ese nombre.');
+        if ($clave === '') $clave = $inv->claveSugerida($nombre);
+        elseif ($inv->claveUsada($clave, $id)) error_out("La clave $clave ya la usa otro laboratorio.");
+        if ($id) $inv->renombrarLab($id, $nombre, $clave);
+        else $id = $inv->crearLab($nombre, $clave);
+        json_out(['ok' => true, 'id' => $id, 'laboratorios' => $inv->laboratoriosUso(),
+                  'mensaje' => !empty($d['id']) ? 'Laboratorio actualizado.' : "Se agregó «{$nombre}». Ve al mapa y usa «Editar mapa» para agregar sus filas."]);
+
+    case 'moverLab':
+        admin_escritura();
+        $d = entrada();
+        $inv->moverLab((int)($d['id'] ?? 0), (int)($d['dir'] ?? 1));
+        json_out(['ok' => true, 'laboratorios' => $inv->laboratoriosUso()]);
+
+    case 'eliminarLab':
+        admin_escritura();
+        $id = (int)(entrada()['id'] ?? 0);
+        $lab = null;
+        foreach ($inv->laboratoriosUso() as $l) if ($l['id'] === $id) $lab = $l;
+        if (!$lab) error_out('Ese laboratorio ya no existe.', 404);
+        if (count($inv->laboratorios()) <= 1) error_out('Debe quedar al menos un laboratorio.');
+        $tiene = array_filter(['equipos' => $lab['equipos'], 'artículos de mobiliario' => $lab['mobiliario'], 'préstamos' => $lab['prestamos']]);
+        if ($tiene) {
+            $txt = implode(', ', array_map(fn ($n, $k) => "$n $k", $tiene, array_keys($tiene)));
+            error_out("No se puede eliminar: todavía tiene $txt. Muévelos o elimínalos primero.", 409);
+        }
+        $inv->eliminarLab($id);
+        json_out(['ok' => true, 'laboratorios' => $inv->laboratoriosUso(), 'mensaje' => "Se eliminó «{$lab['nombre']}»."]);
+
     case 'perfilLab':
         admin_escritura();
         $d = entrada();

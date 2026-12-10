@@ -58,6 +58,8 @@ const P = {
   teclas: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8M6 17h12"/>',
   reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   excel: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 12l4 5M12 12l-4 5"/>',
+  arriba: '<path d="m6 15 6-6 6 6"/>',
+  abajo: '<path d="m6 9 6 6 6-6"/>',
   anterior: '<path d="m15 18-6-6 6-6"/>',
   siguiente: '<path d="m9 18 6-6-6-6"/>',
   pizarron: '<rect x="2" y="4" width="20" height="13" rx="1.5"/><path d="M8 21l2-4M16 21l-2-4"/>',

@@ -73,7 +73,7 @@ function pintar() {
   cont.innerHTML = `
     <div class="matriz-barra">
       <div class="segmentado" id="mb-lab">
-        <button data-lab="todos" class="${labFiltro === 'todos' ? 'sel' : ''}">Ambos</button>
+        <button data-lab="todos" class="${labFiltro === 'todos' ? 'sel' : ''}">Todos</button>
         ${S.labs.map((l) => `<button data-lab="${l.id}" class="${String(l.id) === String(labFiltro) ? 'sel' : ''}">${esc(labCorto(l))}</button>`).join('')}
       </div>
       <div class="buscador-mini">${icono('buscar', 'sm')}<input class="input" id="mb-q" placeholder="Buscar número, PC, ubicación…" value="${esc(q)}"></div>
@@ -445,7 +445,7 @@ function generarPorPC() {
       y se le ponen a esas mismas sillas y mesas. Las PCs que ya tengan silla o mesa no se tocan.</p>
     <div class="campo"><span class="etiqueta">Laboratorio</span>
       <div class="segmentado" id="gn-lab">
-        <button type="button" data-lab="todos">Ambos</button>
+        <button type="button" data-lab="todos">Todos</button>
         ${S.labs.map((l) => `<button type="button" data-lab="${l.id}">${esc(labCorto(l))}</button>`).join('')}
       </div></div>
     <label class="switch"><input type="checkbox" id="gn-sillas" checked><span class="pista"></span>Una silla para cada PC</label>

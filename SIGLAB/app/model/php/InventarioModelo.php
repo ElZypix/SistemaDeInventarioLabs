@@ -60,6 +60,89 @@ final class InventarioModelo
         return $st->fetch() ?: null;
     }
 
+    /** Laboratorios con lo que tiene cada uno (para saber si se puede eliminar). */
+    public function laboratoriosUso(): array
+    {
+        $rows = $this->laboratorios();
+        $cuenta = function (string $tabla) {
+            $out = [];
+            foreach ($this->db->query("SELECT laboratorio_id AS l, COUNT(*) AS n FROM $tabla GROUP BY laboratorio_id") as $r) $out[(int)$r['l']] = (int)$r['n'];
+            return $out;
+        };
+        $eq = $cuenta('equipos'); $lu = $cuenta('lugares'); $mo = $cuenta('mobiliario'); $pr = $cuenta('prestamos');
+        foreach ($rows as &$r) {
+            $r += ['equipos' => $eq[$r['id']] ?? 0, 'lugares' => $lu[$r['id']] ?? 0, 'mobiliario' => $mo[$r['id']] ?? 0, 'prestamos' => $pr[$r['id']] ?? 0];
+        }
+        return $rows;
+    }
+
+    /** Clave corta a partir del nombre: "Laboratorio de Redes y Telecom" → "RT". */
+    public function claveSugerida(string $nombre): string
+    {
+        $limpio = preg_replace('/^laboratorio\s+(de|del)\s+/iu', '', trim($nombre));
+        $palabras = array_filter(preg_split('/\s+/u', $limpio), fn ($p) => !in_array(mb_strtolower($p), ['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e'], true));
+        $c = '';
+        foreach ($palabras as $p) $c .= mb_strtoupper(mb_substr($p, 0, 1));
+        if (mb_strlen($c) < 2) $c = mb_strtoupper(mb_substr(preg_replace('/\s+/u', '', $limpio), 0, 3));
+        $c = mb_substr(strtr($c, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N']), 0, 8) ?: 'LAB';
+        $base = $c; $i = 2;
+        while ($this->claveUsada($c)) $c = mb_substr($base, 0, 7) . $i++;
+        return $c;
+    }
+
+    public function claveUsada(string $clave, int $exceptoId = 0): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM laboratorios WHERE UPPER(clave) = UPPER(?) AND id <> ?');
+        $st->execute([$clave, $exceptoId]);
+        return (bool)$st->fetchColumn();
+    }
+
+    public function nombreLabUsado(string $nombre, int $exceptoId = 0): bool
+    {
+        $st = $this->db->prepare('SELECT 1 FROM laboratorios WHERE LOWER(nombre) = LOWER(?) AND id <> ?');
+        $st->execute([$nombre, $exceptoId]);
+        return (bool)$st->fetchColumn();
+    }
+
+    public function crearLab(string $nombre, string $clave): int
+    {
+        $orden = (int)$this->db->query('SELECT COALESCE(MAX(orden), 0) FROM laboratorios')->fetchColumn() + 1;
+        $this->db->prepare('INSERT INTO laboratorios (clave, nombre, orden) VALUES (?, ?, ?)')->execute([$clave, $nombre, $orden]);
+        return (int)$this->db->lastInsertId();
+    }
+
+    public function renombrarLab(int $id, string $nombre, string $clave): void
+    {
+        $this->db->prepare('UPDATE laboratorios SET nombre = ?, clave = ? WHERE id = ?')->execute([$nombre, $clave, $id]);
+    }
+
+    /** Sube o baja un laboratorio en el orden de las pestañas. */
+    public function moverLab(int $id, int $dir): void
+    {
+        $ids = array_column($this->laboratorios(), 'id');
+        $i = array_search($id, $ids, true);
+        $j = $i + ($dir < 0 ? -1 : 1);
+        if ($i === false || !isset($ids[$j])) return;
+        [$ids[$i], $ids[$j]] = [$ids[$j], $ids[$i]];
+        $st = $this->db->prepare('UPDATE laboratorios SET orden = ? WHERE id = ?');
+        foreach ($ids as $k => $lid) $st->execute([$k + 1, $lid]);
+    }
+
+    /** Solo se borra si está vacío (sin equipos, mobiliario ni préstamos); sus lugares vacíos se van con él. */
+    public function eliminarLab(int $id): void
+    {
+        $this->db->beginTransaction();
+        try {
+            foreach (['pendientes', 'lugares'] as $t) $this->db->prepare("DELETE FROM $t WHERE laboratorio_id = ?")->execute([$id]);
+            $this->db->prepare('DELETE FROM laboratorios WHERE id = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM ajustes WHERE clave = ?')->execute(['perfil_lab_' . $id]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function lugares(?int $labId = null): array
     {
         $sql = 'SELECT id, laboratorio_id, fila, columna FROM lugares';

@@ -518,7 +518,9 @@ export function resaltarEquipo(id) {
 /* ---------- Resumen en la barra lateral ---------- */
 export function renderResumenLateral() {
   const cont = $('#lateral-resumen');
-  const yaExiste = S.labs.every((lab) => cont.querySelector(`.lr-lab[data-lab="${lab.id}"]`));
+  // Si cambiaron los laboratorios (nuevo, renombrado, otro orden) se vuelve a armar.
+  const firma = S.labs.map((l) => `${l.id}:${l.nombre}`).join('|');
+  const yaExiste = cont.dataset.firma === firma;
   if (yaExiste) {
     S.labs.forEach((lab) => {
       const eqs = equiposLab(lab.id);
@@ -533,6 +535,7 @@ export function renderResumenLateral() {
     });
     return;
   }
+  cont.dataset.firma = firma;
   cont.innerHTML = '<h4>Estado general</h4>' + S.labs.map((lab) => {
     const eqs = equiposLab(lab.id);
     const n = eqs.length || 1;
