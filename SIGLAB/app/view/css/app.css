@@ -962,3 +962,14 @@ button.mob-estado:hover { background: color-mix(in srgb, var(--st) 20%, transpar
 #lab-switch::-webkit-scrollbar { display: none; }
 #lab-switch button { flex: none; }
 .lab-ayuda { margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--borde); }
+
+/* v1.12: eliminar fila con PCs */
+.opcion-fila { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 12px; cursor: pointer; }
+.opcion-fila:has(input:checked) { border-color: var(--primario); background: color-mix(in srgb, var(--primario) 6%, transparent); }
+.opcion-fila.peligro:has(input:checked) { border-color: var(--rojo); background: color-mix(in srgb, var(--rojo) 7%, transparent); }
+.opcion-fila input { margin-top: 3px; accent-color: var(--primario); }
+.opcion-fila.peligro input { accent-color: var(--rojo); }
+.opcion-fila span { display: flex; flex-direction: column; gap: 2px; }
+.opcion-fila small { color: var(--texto-3); font-size: 12px; }
+.lote-barra [data-l="eliminar"]:not(:disabled) { color: #fca5a5; }
+.lote-barra [data-l="eliminar"]:not(:disabled):hover { background: rgba(239, 68, 68, .18); color: #fecaca; }

@@ -637,10 +637,38 @@ final class InventarioModelo
         return (int)$st->fetchColumn();
     }
 
-    public function eliminarFila(int $labId, int $fila): void
+    /** Equipos que están en una fila (id y número). */
+    public function equiposDeFila(int $labId, int $fila): array
+    {
+        $st = $this->db->prepare('SELECT e.id, e.numero FROM equipos e INNER JOIN lugares l ON l.id = e.lugar_id
+                                  WHERE l.laboratorio_id = ? AND l.fila = ? ORDER BY l.columna');
+        $st->execute([$labId, $fila]);
+        return array_map(fn ($r) => ['id' => (int)$r['id'], 'numero' => $r['numero']], $st->fetchAll());
+    }
+
+    public function eliminarEquipos(array $ids): void
+    {
+        if (!$ids) return;
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $this->db->prepare("DELETE FROM equipos WHERE id IN ($in)")->execute(array_values($ids));
+    }
+
+    /**
+     * Elimina una fila completa. Sus PCs se mandan a "Sin ubicar" ($equipos = 'mover')
+     * o se eliminan también ($equipos = 'eliminar').
+     */
+    public function eliminarFila(int $labId, int $fila, string $equipos = 'mover', int $usuarioId = 0): void
     {
         $this->db->beginTransaction();
         try {
+            $ids = array_column($this->equiposDeFila($labId, $fila), 'id');
+            if ($ids && $equipos === 'eliminar') {
+                $this->eliminarEquipos($ids);
+            } elseif ($ids) {
+                $in = implode(',', array_fill(0, count($ids), '?'));
+                $this->db->prepare("UPDATE equipos SET lugar_id = NULL, actualizado_en = ?, actualizado_por = ? WHERE id IN ($in)")
+                    ->execute([date('Y-m-d H:i:s'), $usuarioId ?: null, ...$ids]);
+            }
             $this->db->prepare('DELETE FROM lugares WHERE laboratorio_id = ? AND fila = ?')->execute([$labId, $fila]);
             $this->desplazar('fila', $labId, null, $fila + 1, -1);
             $this->db->commit();

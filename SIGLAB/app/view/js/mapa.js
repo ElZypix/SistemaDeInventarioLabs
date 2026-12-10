@@ -404,14 +404,15 @@ export function renderMapa({ entrada = false } = {}) {
     const clic = S.modoSeleccion ? 'clic' : '';
     html += `<div class="fila-lbl ${clic}" data-fila="${f}" style="grid-row:${f}" title="${S.modoSeleccion ? 'Seleccionar toda la fila' : `Fila ${f}`}">
         F${f}
-        ${S.modoEdicion && filaVacia ? `<button class="btn sm icon peligro" data-quitar-fila="${f}" title="Eliminar fila ${f}">${icono('basura', 'sm')}</button>` : ''}
+        ${S.modoEdicion ? `<button class="btn sm icon peligro" data-quitar-fila="${f}" title="Eliminar fila ${f}${filaVacia ? '' : ' (con sus PCs)'}">${icono('basura', 'sm')}</button>` : ''}
       </div>`;
     for (const l of enFila) {
       const e = eqPorLugar.get(l.id);
       const herr = S.modoEdicion ? `
         <div class="lugar-herr">
           <button class="btn icon" data-ins="antes" title="Insertar lugar a la izquierda">${icono('insertarIzq')}</button>
-          ${!e ? `<button class="btn icon peligro" data-quitar-lugar title="Eliminar este lugar vacío">${icono('x')}</button>` : ''}
+          ${!e ? `<button class="btn icon peligro" data-quitar-lugar title="Eliminar este lugar vacío">${icono('x')}</button>`
+            : `<button class="btn icon peligro" data-borrar-pc="${e.id}" title="Eliminar ${esc(e.numero)}">${icono('basura')}</button>`}
           <button class="btn icon" data-ins="despues" title="Insertar lugar a la derecha">${icono('insertarDer')}</button>
         </div>` : '';
       html += `<div class="lugar ${e ? '' : 'vacio'} ${!e && esAdmin() && !S.modoEdicion && !S.modoSeleccion ? 'agregar' : ''}"
@@ -556,7 +557,7 @@ function renderAviso() {
   $('#btn-editar-mapa')?.classList.toggle('activo', S.modoEdicion);
   if (S.modoEdicion) {
     a.hidden = false;
-    a.innerHTML = `${icono('info')} <span>Modo edición del mapa: pasa el cursor sobre un lugar para insertar o quitar lugares. También puedes arrastrar equipos.</span>
+    a.innerHTML = `${icono('info')} <span>Modo edición del mapa: pasa el cursor sobre un lugar para insertar o quitar lugares, o sobre una PC para eliminarla. Con el bote junto a <b>F1, F2…</b> eliminas una fila completa. También puedes arrastrar equipos.</span>
       <button class="btn sm" id="salir-modo">Listo</button>`;
   } else if (S.modoSeleccion) {
     a.hidden = false;
@@ -595,6 +596,7 @@ export function renderLoteBarra() {
     <button class="btn sm fantasma" data-l="ninguna" ${n ? '' : 'disabled'}>Ninguna</button>
     <button class="btn sm fantasma" data-l="copiar" ${n ? '' : 'disabled'} title="Copiar la configuración de una PC a las seleccionadas">
       ${icono('copiar', 'sm')} ${S.modelo ? `Copiar de ${esc(equipoPorId(S.modelo)?.numero || '')}` : 'Copiar de una PC'}</button>
+    <button class="btn sm fantasma peligro" data-l="eliminar" ${n ? '' : 'disabled'} title="Eliminar del inventario las PCs seleccionadas">${icono('basura', 'sm')} Eliminar</button>
     <button class="btn sm primario" data-l="editar" ${n ? '' : 'disabled'}>${icono('editar', 'sm')} Editar en lote</button>
     <button class="btn sm icon fantasma" data-l="cerrar" title="Terminar selección">${icono('x', 'sm')}</button>`;
   b.querySelector('[data-l="copiar"]').onclick = () => abrirCopiar([...S.seleccion], S.modelo);
@@ -604,6 +606,7 @@ export function renderLoteBarra() {
   };
   b.querySelector('[data-l="ninguna"]').onclick = () => { S.seleccion.clear(); pintarSeleccion(); };
   b.querySelector('[data-l="editar"]').onclick = () => abrirLote([...S.seleccion]);
+  b.querySelector('[data-l="eliminar"]').onclick = () => borrarPCs([...S.seleccion]);
   b.querySelector('[data-l="cerrar"]').onclick = alternarSeleccion;
 }
 
@@ -628,6 +631,8 @@ function alClic(ev) {
   if (t.closest('[data-quitar-lugar]')) { quitarLugar(t.closest('.lugar')); return; }
   const hu = t.closest('.hueco');
   if (hu && S.modoEdicion) { crearEnHueco(Number(hu.dataset.huecoF), Number(hu.dataset.huecoC)); return; }
+  const bp = t.closest('[data-borrar-pc]');
+  if (bp) { borrarPCs([Number(bp.dataset.borrarPc)]); return; }
   const qf = t.closest('[data-quitar-fila]');
   if (qf) { quitarFila(Number(qf.dataset.quitarFila)); return; }
 
@@ -979,12 +984,69 @@ async function quitarLugar(lugarEl) {
   } catch (err) { toast(err.message, 'error'); renderMapa(); }
 }
 
-async function quitarFila(fila) {
-  if (!await confirmar({ titulo: `Eliminar fila ${fila}`, mensaje: 'Se quitarán todos sus lugares vacíos y las filas de atrás se recorrerán.', aceptar: 'Eliminar fila', peligro: true })) return;
+/** Lista corta de números de PC para los mensajes: "PC01, PC02, PC03 y 5 más". */
+function listaPCs(eqs, max = 10) {
+  const nums = eqs.map((e) => `<b>${esc(e.numero)}</b>`);
+  return nums.length > max ? `${nums.slice(0, max).join(', ')} y ${nums.length - max} más` : nums.join(', ').replace(/, ([^,]*)$/, ' y $1');
+}
+
+/** Elimina una o varias PCs del inventario; sus lugares quedan vacíos. */
+async function borrarPCs(ids) {
+  const eqs = ids.map(equipoPorId).filter(Boolean);
+  if (!eqs.length) return;
+  const una = eqs.length === 1;
+  const ok = await confirmar({
+    titulo: una ? `Eliminar ${eqs[0].numero}` : `Eliminar ${eqs.length} PCs`,
+    mensaje: `Se borrará${una ? '' : 'n'} ${listaPCs(eqs)} del inventario con su sistema operativo, software y pendientes. `
+      + `${una ? 'Su lugar queda vacío' : 'Sus lugares quedan vacíos'}. Esta acción no se puede deshacer.`,
+    aceptar: una ? 'Eliminar' : `Eliminar ${eqs.length} PCs`, peligro: true,
+  });
+  if (!ok) return;
   try {
-    const r = await api('ctrl/php/inventarioApi.php?accion=eliminarFila', { body: { laboratorio_id: S.labId, fila } });
+    const r = await api('ctrl/php/inventarioApi.php?accion=eliminarEquipos', { body: { ids: eqs.map((e) => e.id) } });
+    const fuera = new Set(r.ids);
+    S.equipos = S.equipos.filter((e) => !fuera.has(e.id));
+    fuera.forEach((id) => S.seleccion.delete(id));
+    renderTodo();
+    toast(r.mensaje);
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+/** Elimina una fila completa; si tiene PCs, se elige si van a «Sin ubicar» o se eliminan también. */
+async function quitarFila(fila) {
+  const ids = new Set(S.lugares.filter((l) => l.laboratorio_id === S.labId && l.fila === fila).map((l) => l.id));
+  const eqs = equiposLab().filter((e) => ids.has(e.lugar_id));
+  let modo = '';
+  if (!eqs.length) {
+    if (!await confirmar({ titulo: `Eliminar fila ${fila}`, mensaje: 'Se quitarán todos sus lugares vacíos y las filas de atrás se recorrerán.', aceptar: 'Eliminar fila', peligro: true })) return;
+  } else {
+    modo = await new Promise((listo) => {
+      const cuerpo = el(`<div style="display:flex;flex-direction:column;gap:12px">
+        <p style="margin:0">La fila ${fila} tiene ${eqs.length} PC${eqs.length === 1 ? '' : 's'}: ${listaPCs(eqs)}. ¿Qué hago con ${eqs.length === 1 ? 'ella' : 'ellas'}?</p>
+        <label class="opcion-fila"><input type="radio" name="modo-fila" value="mover" checked>
+          <span><b>Mandarlas a «Sin ubicar»</b><small>Se conservan con todos sus datos; después las acomodas en otro lugar.</small></span></label>
+        <label class="opcion-fila peligro"><input type="radio" name="modo-fila" value="eliminar">
+          <span><b>Eliminarlas también</b><small>Se borran del inventario con su software y pendientes. No se puede deshacer.</small></span></label>
+        <p class="ayuda" style="margin:0">Las filas de atrás se recorren.</p></div>`);
+      const pie = el(`<div style="display:contents"><span class="espacio"></span><button class="btn" data-c>Cancelar</button>
+        <button class="btn peligro" data-ok>Eliminar fila</button></div>`);
+      const m = abrirModal({ titulo: `Eliminar fila ${fila}`, cuerpo, pie, ancho: 480, alCerrar: () => listo('') });
+      pie.querySelector('[data-c]').onclick = () => m.cerrar();
+      pie.querySelector('[data-ok]').onclick = () => { const v = cuerpo.querySelector('input:checked').value; listo(v); m.cerrar(); };
+    });
+    if (!modo) return;
+  }
+  try {
+    const r = await api('ctrl/php/inventarioApi.php?accion=eliminarFila', { body: { laboratorio_id: S.labId, fila, equipos: modo } });
+    const eqIds = new Set(eqs.map((e) => e.id));
+    if (modo === 'eliminar') {
+      S.equipos = S.equipos.filter((e) => !eqIds.has(e.id));
+      eqIds.forEach((id) => S.seleccion.delete(id));
+    } else {
+      S.equipos.forEach((e) => { if (eqIds.has(e.id)) e.lugar_id = null; });
+    }
     conFlip(() => { S.lugares = r.lugares; renderMapa(); });
-    renderStats();
+    renderTodo();
     toast(r.mensaje);
   } catch (err) { toast(err.message, 'error'); }
 }
