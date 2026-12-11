@@ -170,7 +170,7 @@ $esAdmin = $u['rol'] === 'admin';
       <!-- ============ Vista: catálogos ============ -->
       <section class="vista" id="vista-catalogos" data-vista="catalogos">
         <div class="vista-head">
-          <div><h1>Catálogos</h1><p>Sistemas operativos y software que puedes asignar a los equipos.</p></div>
+          <div><h1>Catálogos</h1><p>Laboratorios, sistemas operativos y software que puedes asignar a los equipos.</p></div>
         </div>
         <div class="catalogos" id="catalogos"></div>
       </section>

@@ -148,6 +148,24 @@ switch ($accion) {
         $inv->eliminarEquipo($id);
         json_out(['ok' => true, 'mensaje' => "{$e['numero']} eliminado."]);
 
+    case 'eliminarEquipos':
+        // Varias PCs a la vez (desde «Seleccionar»); sus lugares quedan vacíos.
+        admin_escritura();
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)(entrada()['ids'] ?? [])))));
+        if (!$ids) error_out('No hay PCs seleccionadas.');
+        if (count($ids) > 200) error_out('Son demasiadas a la vez.');
+        $bloq = (new PrestamoModelo())->bloqueos();
+        $nums = [];
+        foreach ($ids as $id) {
+            $e = $inv->equipo($id);
+            if (!$e) error_out('Una de las PCs ya no existe. Recarga la página.', 404);
+            if (isset($bloq[$id])) error_out("{$e['numero']} tiene un préstamo activo a {$bloq[$id]['solicitante']}. Recíbelo primero o quítala de la selección.", 409);
+            $nums[] = $e['numero'];
+        }
+        $inv->eliminarEquipos($ids);
+        $n = count($ids);
+        json_out(['ok' => true, 'ids' => $ids, 'mensaje' => $n === 1 ? "{$nums[0]} eliminada." : "Se eliminaron $n PCs."]);
+
     case 'mover':
         $u = admin_escritura();
         $d = entrada();
@@ -235,6 +253,50 @@ switch ($accion) {
         $aj->guardar('firma_vobo_cargo', texto((string)($d['cargo'] ?? ''), 90) ?: null);
         json_out(['ok' => true, 'ajustes' => $aj->todos()]);
 
+    /* ---------- Laboratorios: agregar, renombrar, ordenar, eliminar ---------- */
+    case 'laboratorios':
+        requerir_admin(usuario_actual());
+        json_out(['ok' => true, 'laboratorios' => $inv->laboratoriosUso()]);
+
+    case 'guardarLab':
+        admin_escritura();
+        $d = entrada();
+        $id = (int)($d['id'] ?? 0);
+        $nombre = preg_replace('/\s+/u', ' ', trim((string)($d['nombre'] ?? '')));
+        $clave = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($d['clave'] ?? '')));
+        if (mb_strlen($nombre) < 3) error_out('Escribe el nombre del laboratorio.');
+        if (mb_strlen($nombre) > 120) error_out('El nombre es demasiado largo (máximo 120 caracteres).');
+        if (strlen($clave) > 10) error_out('La clave corta puede tener máximo 10 letras o números.');
+        if ($id && !$inv->laboratorio($id)) error_out('Ese laboratorio ya no existe.', 404);
+        if ($inv->nombreLabUsado($nombre, $id)) error_out('Ya hay un laboratorio con ese nombre.');
+        if ($clave === '') $clave = $inv->claveSugerida($nombre);
+        elseif ($inv->claveUsada($clave, $id)) error_out("La clave $clave ya la usa otro laboratorio.");
+        if ($id) $inv->renombrarLab($id, $nombre, $clave);
+        else $id = $inv->crearLab($nombre, $clave);
+        json_out(['ok' => true, 'id' => $id, 'laboratorios' => $inv->laboratoriosUso(),
+                  'mensaje' => !empty($d['id']) ? 'Laboratorio actualizado.' : "Se agregó «{$nombre}». Ve al mapa y usa «Editar mapa» para agregar sus filas."]);
+
+    case 'moverLab':
+        admin_escritura();
+        $d = entrada();
+        $inv->moverLab((int)($d['id'] ?? 0), (int)($d['dir'] ?? 1));
+        json_out(['ok' => true, 'laboratorios' => $inv->laboratoriosUso()]);
+
+    case 'eliminarLab':
+        admin_escritura();
+        $id = (int)(entrada()['id'] ?? 0);
+        $lab = null;
+        foreach ($inv->laboratoriosUso() as $l) if ($l['id'] === $id) $lab = $l;
+        if (!$lab) error_out('Ese laboratorio ya no existe.', 404);
+        if (count($inv->laboratorios()) <= 1) error_out('Debe quedar al menos un laboratorio.');
+        $tiene = array_filter(['equipos' => $lab['equipos'], 'artículos de mobiliario' => $lab['mobiliario'], 'préstamos' => $lab['prestamos']]);
+        if ($tiene) {
+            $txt = implode(', ', array_map(fn ($n, $k) => "$n $k", $tiene, array_keys($tiene)));
+            error_out("No se puede eliminar: todavía tiene $txt. Muévelos o elimínalos primero.", 409);
+        }
+        $inv->eliminarLab($id);
+        json_out(['ok' => true, 'laboratorios' => $inv->laboratoriosUso(), 'mensaje' => "Se eliminó «{$lab['nombre']}»."]);
+
     case 'perfilLab':
         admin_escritura();
         $d = entrada();
@@ -310,9 +372,22 @@ switch ($accion) {
         $labId = (int)($d['laboratorio_id'] ?? 0);
         $fila = (int)($d['fila'] ?? 0);
         if (!isset($inv->filas($labId)[$fila])) error_out('Esa fila no existe.');
-        if ($inv->equiposEnFila($labId, $fila) > 0) error_out('La fila tiene equipos. Muévelos antes de eliminarla.');
-        $inv->eliminarFila($labId, $fila);
-        json_out(['ok' => true, 'lugares' => $inv->lugares(), 'mensaje' => "Fila $fila eliminada."]);
+        $enFila = $inv->equiposDeFila($labId, $fila);
+        $modo = (string)($d['equipos'] ?? '');
+        if ($enFila && !in_array($modo, ['mover', 'eliminar'], true)) error_out('La fila tiene equipos: elige si se mandan a «Sin ubicar» o se eliminan.');
+        if ($enFila && $modo === 'eliminar') {
+            $bloq = (new PrestamoModelo())->bloqueos();
+            foreach ($enFila as $e) if (isset($bloq[$e['id']])) {
+                error_out("{$e['numero']} tiene un préstamo activo a {$bloq[$e['id']]['solicitante']}. Recíbelo primero o manda las PCs a «Sin ubicar».", 409);
+            }
+        }
+        $u = usuario_actual();
+        $inv->eliminarFila($labId, $fila, $modo ?: 'mover', (int)$u['id']);
+        $n = count($enFila);
+        $pcs = "$n PC" . ($n === 1 ? '' : 's');
+        $msg = !$n ? "Fila $fila eliminada." : ($modo === 'eliminar' ? "Se eliminó la fila $fila con sus $pcs."
+             : "Fila $fila eliminada; " . ($n === 1 ? 'su PC quedó' : "sus $pcs quedaron") . ' en «Sin ubicar».');
+        json_out(['ok' => true, 'lugares' => $inv->lugares(), 'mensaje' => $msg]);
 
     default:
         error_out('Acción no válida.', 404);

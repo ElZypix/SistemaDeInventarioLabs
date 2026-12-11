@@ -44,7 +44,7 @@ function pintar() {
   cont.innerHTML = `
     <div class="matriz-barra">
       <div class="segmentado" id="pd-lab">
-        <button data-lab="todos" class="${labFiltro === 'todos' ? 'sel' : ''}">Ambos</button>
+        <button data-lab="todos" class="${labFiltro === 'todos' ? 'sel' : ''}">Todos</button>
         ${S.labs.map((l) => `<button data-lab="${l.id}" class="${String(l.id) === String(labFiltro) ? 'sel' : ''}">${esc(l.nombre.replace(/^Laboratorio de /i, ''))}</button>`).join('')}
       </div>
       <div class="segmentado" id="pd-estado">

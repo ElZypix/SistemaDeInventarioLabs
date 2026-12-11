@@ -1,4 +1,4 @@
-// view/js/catalogos.js — Administración de sistemas operativos y software.
+// view/js/catalogos.js — Administración de laboratorios, sistemas operativos y software.
 
 import { api } from './api.js';
 import { icono } from './iconos.js';
@@ -6,6 +6,7 @@ import { esc, el, toast, abrirModal, confirmar, conCarga, agitar } from './ui.js
 import { S, FAMILIAS } from './estado.js';
 import { combobox } from './combobox.js';
 import { TIPOS_COMP } from './specs.js';
+import { panelLaboratorios, montarLaboratorios } from './laboratorios.js';
 
 const cont = document.getElementById('catalogos');
 
@@ -18,7 +19,7 @@ let compTipo = 'modelo';
 const forms = {};   // comboboxes de los formularios de alta
 
 export async function mostrarCatalogos() {
-  cont.innerHTML = `${panel('so')}${panel('software')}
+  cont.innerHTML = `${panelLaboratorios()}${panel('so')}${panel('software')}
     <section class="panel ancho" id="cat-comp">
       <div class="panel-head"><h3>${icono('cpu')} Componentes</h3><span class="badge" data-total>…</span></div>
       <div class="comp-barra">
@@ -36,6 +37,7 @@ export async function mostrarCatalogos() {
         <button class="btn sm primario" id="btn-nuevo-perfil">${icono('mas', 'sm')} Nuevo perfil</button></div>
       <div class="perfiles-lista"><div class="vacio-msg">Cargando…</div></div>
     </section>`;
+  montarLaboratorios(cont);
   await Promise.all(['so', 'software'].map(cargar));
   montarFormularios();
   const rc = await api('ctrl/php/componentesApi.php?accion=listar');

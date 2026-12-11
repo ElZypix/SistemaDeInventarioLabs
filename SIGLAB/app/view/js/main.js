@@ -54,6 +54,8 @@ export function pintarBadgePrestamos() {
 }
 setInterval(pintarBadgePrestamos, 60000);
 document.addEventListener('prestamos-cambio', () => { pintarBadgePrestamos(); renderTodo(); });
+// Se agregó, renombró o eliminó un laboratorio: se recarga todo (pestañas, filtros, mapa…)
+document.addEventListener('labs-cambio', () => recargarDatos());
 
 async function iniciar() {
   try {
@@ -217,7 +219,7 @@ $('#btn-reporte').addEventListener('click', () => {
       <div class="campo"><label for="rp-lab">Laboratorio</label>
         <select class="select" id="rp-lab">
           ${S.labs.map((l) => `<option value="${l.id}" ${l.id === lab?.id ? 'selected' : ''}>${esc(l.nombre)}</option>`).join('')}
-          <option value="todos">Ambos laboratorios</option>
+          <option value="todos">Todos los laboratorios</option>
         </select></div>
     </div>
     <div class="rp-grupo" data-para="inventario">
@@ -249,7 +251,7 @@ $('#btn-reporte').addEventListener('click', () => {
       </div>
     </div>
     <div class="rp-grupo" data-para="excel">
-      <p class="ayuda" style="margin:0">Descarga un archivo de Excel con el inventario de ambos laboratorios, el software por equipo, las especificaciones y los pendientes, cada uno en su hoja.</p>
+      <p class="ayuda" style="margin:0">Descarga un archivo de Excel con el inventario de todos los laboratorios, el software por equipo, las especificaciones y los pendientes, cada uno en su hoja.</p>
     </div>
     <p class="ayuda rp-nota" data-para="inventario software" style="margin:0">Se abre en una pestaña nueva. En el cuadro de impresión elige <b>Guardar como PDF</b> y activa <b>Gráficos de fondo</b> para que salgan los colores.</p>
   </div>`);
@@ -366,7 +368,7 @@ function pintarResultados(q) {
       return `<button class="res-item ${i === 0 ? 'sel' : ''}" data-i="${i}" role="option">
           <i class="punto st-${st}"></i>
           <span class="res-txt"><b>${marcar(e.numero, q)}</b><small>${esc(ubicacionTxt(e))} · ${ESTADOS[st].nombre}${e.observaciones ? ` · ${marcar(e.observaciones.slice(0, 60), q)}` : ''}</small></span>
-          <span class="res-lab">${esc(labPorId(e.laboratorio_id).clave === 'DS' ? 'Desarrollo' : 'Telecom')}</span>
+          <span class="res-lab">${esc(labPorId(e.laboratorio_id)?.nombre.replace(/^Laboratorio de /i, '') || '')}</span>
         </button>`;
     }).join('');
   }

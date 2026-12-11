@@ -100,7 +100,7 @@ function pintar() {
         <button data-tab="devueltos" class="${pestana === 'devueltos' ? 'sel' : ''}">Devueltos${todos.length ? ` <small>${devueltos.length}</small>` : ''}</button>
       </div>
       <div class="segmentado" id="pr-lab">
-        <button data-lab="todos" class="${labFiltro === 'todos' ? 'sel' : ''}">Ambos</button>
+        <button data-lab="todos" class="${labFiltro === 'todos' ? 'sel' : ''}">Todos</button>
         ${S.labs.map((l) => `<button data-lab="${l.id}" class="${String(l.id) === String(labFiltro) ? 'sel' : ''}">${esc(labCorto(l))}</button>`).join('')}
       </div>
       <div class="buscador-mini">${icono('buscar', 'sm')}<input class="input" id="pr-q" placeholder="Buscar persona, área, PC…" value="${esc(q)}"></div>
@@ -119,7 +119,7 @@ function pintar() {
 function etiquetaLab(labId) {
   const i = S.labs.findIndex((l) => l.id === labId);
   const l = S.labs[i];
-  return l ? `<span class="pr-lab lab-${i % 2 ? 'b' : 'a'}" title="${esc(l.nombre)}">${icono('mapa', 'sm')}${esc(labCorto(l))}</span>` : '';
+  return l ? `<span class="pr-lab lab-c${i % 6}" title="${esc(l.nombre)}">${icono('mapa', 'sm')}${esc(labCorto(l))}</span>` : '';
 }
 
 function tarjeta(p, admin) {

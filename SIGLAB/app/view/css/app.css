@@ -895,10 +895,18 @@ button.mob-estado:hover { background: color-mix(in srgb, var(--st) 20%, transpar
   letter-spacing: .2px; white-space: nowrap; color: var(--lc); background: color-mix(in srgb, var(--lc) 13%, transparent);
   border: 1px solid color-mix(in srgb, var(--lc) 40%, transparent); }
 .pr-lab .icono { width: 12px; height: 12px; }
-.pr-lab.lab-a { --lc: #2563eb; }
-.pr-lab.lab-b { --lc: #9333ea; }
-.dark .pr-lab.lab-a { --lc: #60a5fa; }
-.dark .pr-lab.lab-b { --lc: #c084fc; }
+.pr-lab.lab-c0 { --lc: #2563eb; }
+.pr-lab.lab-c1 { --lc: #9333ea; }
+.pr-lab.lab-c2 { --lc: #0d9488; }
+.pr-lab.lab-c3 { --lc: #c2410c; }
+.pr-lab.lab-c4 { --lc: #be185d; }
+.pr-lab.lab-c5 { --lc: #4d7c0f; }
+.dark .pr-lab.lab-c0 { --lc: #60a5fa; }
+.dark .pr-lab.lab-c1 { --lc: #c084fc; }
+.dark .pr-lab.lab-c2 { --lc: #2dd4bf; }
+.dark .pr-lab.lab-c3 { --lc: #fb923c; }
+.dark .pr-lab.lab-c4 { --lc: #f472b6; }
+.dark .pr-lab.lab-c5 { --lc: #a3e635; }
 .pr-card { border-left-color: var(--azul); }
 .pr-sel-item { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--borde); }
 .pr-sel-item .pr-sel-fila { background: transparent; border: 0; padding: 0 0 0 4px; }
@@ -942,3 +950,26 @@ button.mob-estado:hover { background: color-mix(in srgb, var(--st) 20%, transpar
 #eq-bloq { display: flex; flex-direction: column; gap: 8px; }
 #eq-bloq .estado-bloq { padding: 8px 12px; }
 .estado-bloq.st-verde, .estado-bloq.st-ambar, .estado-bloq.st-rojo, .estado-bloq.st-azul { background: var(--surface-2); border-color: var(--borde); }
+
+/* v1.11: laboratorios en Catálogos */
+.lab-orden { display: flex; gap: 2px; }
+.lab-clave { display: inline-block; padding: 2px 8px; border-radius: 6px; font: 700 12px/1.4 var(--mono, ui-monospace, monospace);
+  background: var(--surface-2); border: 1px solid var(--borde); letter-spacing: .5px; }
+#cat-labs .acciones { display: flex; gap: 2px; justify-content: flex-end; }
+#cat-labs .panel-head h3 .badge { margin-left: 6px; }
+/* Con muchos laboratorios, las pestañas del mapa se desplazan */
+#lab-switch { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+#lab-switch::-webkit-scrollbar { display: none; }
+#lab-switch button { flex: none; }
+.lab-ayuda { margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--borde); }
+
+/* v1.12: eliminar fila con PCs */
+.opcion-fila { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 12px; cursor: pointer; }
+.opcion-fila:has(input:checked) { border-color: var(--primario); background: color-mix(in srgb, var(--primario) 6%, transparent); }
+.opcion-fila.peligro:has(input:checked) { border-color: var(--rojo); background: color-mix(in srgb, var(--rojo) 7%, transparent); }
+.opcion-fila input { margin-top: 3px; accent-color: var(--primario); }
+.opcion-fila.peligro input { accent-color: var(--rojo); }
+.opcion-fila span { display: flex; flex-direction: column; gap: 2px; }
+.opcion-fila small { color: var(--texto-3); font-size: 12px; }
+.lote-barra [data-l="eliminar"]:not(:disabled) { color: #fca5a5; }
+.lote-barra [data-l="eliminar"]:not(:disabled):hover { background: rgba(239, 68, 68, .18); color: #fecaca; }
